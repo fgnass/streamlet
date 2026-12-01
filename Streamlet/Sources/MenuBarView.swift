@@ -276,18 +276,15 @@ struct MenuBarView: View {
                                 Color.clear.frame(width: 8)
                             }
 
-                            Text(songInfoText)
-                                .font(.system(size: 13))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .if(!fixedSongInfoWidth) { view in
-                                    // Dynamic width - natural sizing
-                                    view
-                                }
-                                .if(fixedSongInfoWidth) { view in
-                                    // Fixed width
-                                    view.frame(width: CGFloat(songInfoWidth), alignment: .leading)
-                                }
+                            if fixedSongInfoWidth {
+                                // Fixed width: text that does not fit scrolls from time to time.
+                                MarqueeText(text: songInfoText, font: .system(size: 13), color: .primary, pause: 8)
+                                    .frame(width: CGFloat(songInfoWidth), height: 22)
+                            } else {
+                                Text(songInfoText)
+                                    .font(.system(size: 13))
+                                    .lineLimit(1)
+                            }
                         }
 
                         if shouldShowProgress {

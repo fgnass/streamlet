@@ -221,24 +221,34 @@ struct TrackText: View {
 }
 
 /// Text that scrolls slowly from right to left when it is wider than its space.
+/// Without `pause` it scrolls all the time. With `pause` it waits that many seconds
+/// at the start, scrolls through once, and waits again.
 struct MarqueeText: View {
     let text: String
     var font: Font = .system(size: 12, weight: .semibold)
     var color: Color = .white
     var pointsPerSecond: CGFloat = 28
+    var pause: Double? = nil
 
     @State private var textWidth: CGFloat = 0
     @State private var start = Date()
+    /// Only used with `pause`: true during a pass.
+    @State private var moving = false
+
+    private static let gap: CGFloat = 32
 
     var body: some View {
         GeometryReader { geometry in
-            let gap: CGFloat = 32
             let overflow = textWidth > geometry.size.width
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !overflow)) { context in
+            let active = overflow && (pause == nil || moving)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { context in
                 let elapsed = CGFloat(context.date.timeIntervalSince(start))
-                let cycle = textWidth + gap
-                let offset = overflow ? -(elapsed * pointsPerSecond).truncatingRemainder(dividingBy: max(cycle, 1)) : 0
-                HStack(spacing: gap) {
+                let cycle = textWidth + Self.gap
+                let distance = elapsed * pointsPerSecond
+                let offset: CGFloat = !active ? 0
+                    : pause == nil ? -distance.truncatingRemainder(dividingBy: max(cycle, 1))
+                    : -min(distance, cycle)
+                HStack(spacing: Self.gap) {
                     label
                     if overflow { label }
                 }
@@ -249,13 +259,35 @@ struct MarqueeText: View {
             .mask(
                 LinearGradient(
                     stops: overflow
-                        ? [.init(color: .clear, location: 0), .init(color: .black, location: 0.06),
+                        ? [.init(color: active ? .clear : .black, location: 0), .init(color: .black, location: 0.06),
                            .init(color: .black, location: 0.94), .init(color: .clear, location: 1)]
                         : [.init(color: .black, location: 0), .init(color: .black, location: 1)],
                     startPoint: .leading, endPoint: .trailing)
             )
+            .task(id: "\(text)|\(overflow)") {
+                guard let pause, overflow else { return }
+                await runPasses(pause: pause)
+            }
         }
         .onChange(of: text) { _ in start = Date() }
+    }
+
+    /// Waits, scrolls through once (until the repeated text is at the start), and waits again.
+    private func runPasses(pause: Double) async {
+        moving = false
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+                start = Date()
+                moving = true
+                let duration = Double((textWidth + Self.gap) / pointsPerSecond)
+                try await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                moving = false
+            } catch {
+                moving = false
+                return
+            }
+        }
     }
 
     private var label: some View {
