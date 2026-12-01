@@ -202,6 +202,28 @@ struct ServiceChooserView: View {
 
 /// The orange and raspberry glow of the app icon: one soft light near the middle of
 /// each color, and a wider one in the corner of the same color.
+/// Covers the service page while it loads: the icon builds itself up on the background of
+/// the start screen. The view stays until the animation is complete, so it does not cut it
+/// off, and it gives up after a time limit, so a slow page is never hidden for long.
+struct ServiceLoadingView: View {
+    @ObservedObject var playerState: PlayerState
+
+    private static let maxWait: Double = 15
+
+    var body: some View {
+        ZStack {
+            Chooser.ink
+            ChooserGlow()
+            AnimatedAppIcon(size: 128)
+        }
+        .ignoresSafeArea()
+        .task {
+            try? await Task.sleep(nanoseconds: UInt64(Self.maxWait * 1_000_000_000))
+            playerState.isServicePageLoading = false
+        }
+    }
+}
+
 private struct ChooserGlow: View {
     private struct Spot {
         let color: Color

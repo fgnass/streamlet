@@ -13,6 +13,58 @@ struct ServiceWebView: NSViewRepresentable {
 
         init(_ parent: ServiceWebView) { self.parent = parent }
 
+        /// The web view of the service page. Popups use the same delegate.
+        weak var mainWebView: WKWebView?
+
+        /// The page has loaded, or it failed. Web players often draw their interface some time
+        /// after the load event, so the loading screen goes only when the page shows content.
+        private func pageLoadEnded(_ webView: WKWebView) {
+            guard webView === mainWebView, parent.playerState.isServicePageLoading else { return }
+            waitForContent(in: webView)
+        }
+
+        private func waitForContent(in webView: WKWebView) {
+            guard parent.playerState.isServicePageLoading, webView.bounds.width > 0 else { return }
+            let config = WKSnapshotConfiguration()
+            config.snapshotWidth = 64
+            webView.takeSnapshot(with: config) { [weak self, weak webView] image, _ in
+                guard let self, let webView else { return }
+                if let image, Self.showsContent(image) {
+                    self.parent.playerState.isServicePageLoading = false
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.waitForContent(in: webView) }
+                }
+            }
+        }
+
+        /// False for an empty page: one color, maybe with a small spinner on it.
+        private static func showsContent(_ image: NSImage) -> Bool {
+            guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return true }
+            let width = cg.width, height = cg.height
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            guard let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return true }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            // The color in the top left corner counts as the background.
+            let r = Int(pixels[0]), g = Int(pixels[1]), b = Int(pixels[2])
+            var different = 0
+            for i in stride(from: 0, to: pixels.count, by: 4) {
+                let d = abs(Int(pixels[i]) - r) + abs(Int(pixels[i + 1]) - g) + abs(Int(pixels[i + 2]) - b)
+                if d > 24 { different += 1 }
+            }
+            return Double(different) / Double(width * height) > 0.02
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            pageLoadEnded(webView)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            pageLoadEnded(webView)
+        }
+
         static let noPasskeysScript = """
         (function() {
             if (location.hostname !== 'accounts.google.com') return;
@@ -143,6 +195,7 @@ struct ServiceWebView: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            pageLoadEnded(webView)
             if webView === parent.webView, let url = webView.url {
                 parent.playerState.noteServiceLocation(url)
             }
@@ -197,6 +250,7 @@ struct ServiceWebView: NSViewRepresentable {
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         view.customUserAgent = context.coordinator.userAgent
+        context.coordinator.mainWebView = view
         DispatchQueue.main.async { self.webView = view }
         if let url = url { view.load(URLRequest(url: url)) }
         context.coordinator.startEdgeSampling(view)

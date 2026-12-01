@@ -37,6 +37,8 @@ class PlayerState: ObservableObject {
     @Published var dataSource: DataSource = .mock
     @Published var isConnectedToService: Bool = false
     @Published var isShowingServiceChooserOverlay: Bool = false
+    /// True from the start of a service connection until its page has loaded.
+    @Published var isServicePageLoading: Bool = false
     @Published var serviceFaviconURL: String? = nil {
         didSet {
             if serviceFaviconURL != oldValue { loadServiceIcon() }
@@ -382,6 +384,7 @@ class PlayerState: ObservableObject {
         resetPlayback()
         dataSource = .webService(url: url)
         isConnectedToService = true
+        isServicePageLoading = true
         UserDefaults.standard.set(url, forKey: Self.lastServiceKey)
         // Favicon URL will be extracted from DOM when page loads
     }
@@ -415,6 +418,7 @@ class PlayerState: ObservableObject {
     func disconnectFromService() {
         dataSource = .mock
         isConnectedToService = false
+        isServicePageLoading = false
         serviceFaviconURL = nil
         resetPlayback()
         UserDefaults.standard.removeObject(forKey: Self.lastServiceKey)

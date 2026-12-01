@@ -6,6 +6,9 @@ struct StreamingContentView: View {
     var onWebViewChange: (WKWebView?) -> Void
     @State private var webView: WKWebView? = nil
     @StateObject private var popupCoordinator = WebPopupCoordinator()
+    /// The loading screen stays until the page has loaded and the icon animation is complete.
+    @State private var showsLoading = false
+    @State private var loadingStart = Date()
 
     var body: some View {
         ZStack {
@@ -52,6 +55,12 @@ struct StreamingContentView: View {
                 }
             }
 
+            // The icon animation covers the page while it loads.
+            if showsLoading, case .webService = playerState.dataSource {
+                ServiceLoadingView(playerState: playerState)
+                    .transition(.opacity)
+            }
+
             // Overlay chooser when changing service while keeping current webview alive
             if playerState.isShowingServiceChooserOverlay {
                 ServiceChooserView(playerState: playerState)
@@ -59,6 +68,8 @@ struct StreamingContentView: View {
 
             // Popups are managed by WebPopupCoordinator like in example.swift
         }
+        .onAppear { loadingChanged(playerState.isServicePageLoading) }
+        .onChange(of: playerState.isServicePageLoading) { loadingChanged($0) }
         .onChange(of: playerState.dataSource) { _ in
             // Try to pause via media session first
             playerState.webViewControl?.send(.pause)
@@ -69,6 +80,20 @@ struct StreamingContentView: View {
             popupCoordinator.closeAll()
             onWebViewChange(nil)
             webView = nil
+        }
+    }
+
+    private func loadingChanged(_ loading: Bool) {
+        if loading {
+            showsLoading = true
+            loadingStart = Date()
+        } else if showsLoading {
+            // A short hold on the complete icon before it fades out.
+            let remaining = AnimatedAppIcon.duration + 0.3 - Date().timeIntervalSince(loadingStart)
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, remaining)) {
+                guard !playerState.isServicePageLoading else { return }
+                withAnimation(.easeOut(duration: 0.35)) { showsLoading = false }
+            }
         }
     }
 }

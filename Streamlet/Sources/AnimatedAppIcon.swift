@@ -17,7 +17,8 @@ struct AnimatedAppIcon: View {
     private static let fps: Double = 30
     private static let frames = loadFrames()
     private static let still = BundledImage.named("ChooserIcon")
-    private static var duration: Double { Double(frames.count) / fps }
+    /// How long the animation plays, in seconds.
+    static var duration: Double { Double(frames.count) / fps }
 
     var body: some View {
         content
