@@ -89,6 +89,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             ])
         }
 
+        // Without player controls the item takes no space in the menu bar.
+        updateControlsStatusItemLength()
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateControlsStatusItemLength() }
+            .store(in: &cancellables)
+
         // Main status item for icon/text (handles popover) - created second to appear on the left
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -112,6 +119,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
                 hostingView.heightAnchor.constraint(equalToConstant: 22),
             ])
         }
+    }
+
+    private func updateControlsStatusItemLength() {
+        let enabled = UserDefaults.standard.bool(forKey: "enableMenuBarPlayerControls")
+        let length: CGFloat = enabled ? 68 : 0
+        if controlsStatusItem.length != length { controlsStatusItem.length = length }
     }
 
     func setupPlayers() {
