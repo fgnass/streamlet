@@ -9,7 +9,7 @@ struct ServiceWebView: NSViewRepresentable {
 
     class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSWindowDelegate {
         var parent: ServiceWebView
-        let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
+        static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
 
         init(_ parent: ServiceWebView) { self.parent = parent }
 
@@ -160,7 +160,7 @@ struct ServiceWebView: NSViewRepresentable {
             let popup = WKWebView(frame: .zero, configuration: configuration)
             popup.navigationDelegate = self
             popup.uiDelegate = self
-            popup.customUserAgent = userAgent
+            popup.customUserAgent = Self.userAgent
             parent.popupCoordinator.addWebView(popup, title: "Popup", openInNewWindow: true, windowFeatures: windowFeatures)
             return popup
         }
@@ -249,7 +249,7 @@ struct ServiceWebView: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
-        view.customUserAgent = context.coordinator.userAgent
+        view.customUserAgent = Coordinator.userAgent
         context.coordinator.mainWebView = view
         DispatchQueue.main.async { self.webView = view }
         if let url = url { view.load(URLRequest(url: url)) }

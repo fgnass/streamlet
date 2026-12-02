@@ -56,6 +56,12 @@ in Streamlet's WebKit data store on your Mac. Streamlet sends no data to anyone
 other than the services you open and the cast device you select. To show the
 service suggestions, it loads their icons once from the services' websites.
 
+When you import tracks from a page (menu bar item → right-click → Import Tracks…),
+Streamlet loads that page in a hidden web view: byte.fm, youtube.com or
+open.spotify.com. To find the tracks in the open service, it sends their artists
+and titles to that service, for example to api.deezer.com. The queue and the
+search results stay in `~/Library/Application Support/Streamlet`.
+
 To sign out of all services: menu bar item → right-click → Clear Website Data….
 
 ## Build

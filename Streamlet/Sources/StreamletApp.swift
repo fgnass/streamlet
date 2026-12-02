@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import WebKit
 import Combine
+import StreamletFeeds
 
 @main
 struct StreamletApp: App {
@@ -34,6 +35,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
     private var castToast: CastToastController!
     private lazy var contextMenu = makeContextMenu()
     var settingsWindow: NSWindow?
+    var queueWindow: NSWindow?
+    @MainActor private lazy var importModel = ImportModel()
     var streamingWindow: NSWindow?
     var playerState: PlayerState!
     var menuBarView: MenuBarView!
@@ -47,6 +50,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         // Line-buffered output, so logs reach a redirected stdout at once.
         setvbuf(stdout, nil, _IOLBF, 0)
         PreviewRenderer.runIfRequested()
+        PageLoader.runIfRequested()
         CastController.shared.runDebugIfRequested()
         #endif
         playerState = PlayerState()
@@ -56,6 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         }
         setupMenuBar()
         setupPlayers()
+        MainActor.assumeIsolated { setupFeeds() }
         
         // Open empty streaming window at startup
         openEmptyStreamingWindow()
@@ -173,6 +178,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         _ = add("Web Player", #selector(menuOpenWebPlayer))
         _ = add("Show Miniplayer", #selector(menuToggleMiniPlayer))
         _ = add("Change Service…", #selector(menuChangeService))
+        _ = add("Import Tracks…", #selector(menuOpenQueue))
         if CastController.isSupported {
             let cast = menu.addItem(withTitle: "Cast To", action: nil, keyEquivalent: "")
             cast.submenu = CastDeviceMenu.shared.makeMenu()
@@ -195,6 +201,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
     @objc private func menuToggleMiniPlayer() { toggleMiniPlayer() }
     @objc private func menuChangeService() { DispatchQueue.main.async { self.changeService() } }
     @objc private func menuClearServiceData() { DispatchQueue.main.async { self.clearServiceData() } }
+    @objc private func menuOpenQueue() { DispatchQueue.main.async { MainActor.assumeIsolated { self.openQueue() } } }
     @objc private func menuOpenSettings() { DispatchQueue.main.async { self.openSettings() } }
     @objc private func menuQuit() { quitApp() }
 
@@ -257,6 +264,52 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
 
         // Activate the app and make window key
         settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: - Feeds
+
+    @MainActor private func setupFeeds() {
+        let store = FeedStore.shared
+        // Tracks are found in the service that is open, and play there.
+        playerState.$dataSource
+            .map { source -> ServiceID? in
+                guard case .webService(let url) = source, let host = URL(string: url)?.host else { return nil }
+                return ServiceID.forHost(host)
+            }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { service in MainActor.assumeIsolated { store.service = service } }
+            .store(in: &cancellables)
+        store.open = { [weak self] url in
+            guard let webView = self?.webViewController?.webView else { return }
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    /// The queue window, with the field to import tracks from a page.
+    @MainActor func openQueue() {
+        playerPanel?.close()
+        showInDock()
+        if queueWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Track Queue"
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: QueueView(store: FeedStore.shared, model: importModel))
+            window.setFrameAutosaveName("StreamletTrackQueue")
+            if !window.setFrameUsingName("StreamletTrackQueue") { window.center() }
+            window.delegate = self
+            queueWindow = window
+        }
+        if importModel.urlText.isEmpty, importModel.preview == nil, !importModel.isLoading {
+            importModel.pasteLinkFromClipboard()
+        }
+        queueWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -327,6 +380,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
     }
 
     func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow == queueWindow, streamingWindow?.isVisible != true {
+            NSApp.setActivationPolicy(.accessory)
+        }
         if notification.object as? NSWindow == settingsWindow {
             // Return to menu bar app mode when settings close
             NSApp.setActivationPolicy(.accessory)
