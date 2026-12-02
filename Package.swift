@@ -18,8 +18,20 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Streamlet",
-            dependencies: ["FaviconFinder"],
+            dependencies: ["FaviconFinder", "StreamletFeeds"],
             path: "Streamlet/Sources"
+        ),
+        // Feeds: reads tracks from web pages and finds them in a service.
+        // Foundation only, so the tests run without the app.
+        .target(
+            name: "StreamletFeeds",
+            path: "Streamlet/Feeds"
+        ),
+        .testTarget(
+            name: "StreamletFeedsTests",
+            dependencies: ["StreamletFeeds"],
+            path: "Tests/StreamletFeedsTests",
+            exclude: ["Fixtures"]
         )
     ]
 )

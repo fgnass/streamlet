@@ -1,0 +1,138 @@
+import Foundation
+
+/// A streaming service that Streamlet can find tracks in, or that a page links to.
+public enum ServiceID: String, Codable, CaseIterable, Hashable {
+    case deezer
+    case youtubeMusic
+    case spotify
+
+    public var name: String {
+        switch self {
+        case .deezer: return "Deezer"
+        case .youtubeMusic: return "YouTube Music"
+        case .spotify: return "Spotify"
+        }
+    }
+
+    /// The service whose web player runs on this host, if any.
+    public static func forHost(_ host: String) -> ServiceID? {
+        let host = host.lowercased()
+        func matches(_ domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
+        if matches("music.youtube.com") { return .youtubeMusic }
+        if matches("deezer.com") { return .deezer }
+        if matches("spotify.com") { return .spotify }
+        return nil
+    }
+}
+
+public struct ServiceLink: Codable, Hashable {
+    public var service: ServiceID
+    public var url: URL
+
+    public init(service: ServiceID, url: URL) {
+        self.service = service
+        self.url = url
+    }
+}
+
+/// What a page tells about a song, independent of any service.
+public struct TrackRef: Codable, Hashable {
+    /// Empty when the page does not name the artist clearly. Then `context` must
+    /// contain the artist of a search result.
+    public var artists: [String]
+    /// The title without the version.
+    public var title: String
+    /// For example "A-Trak Remix" or "Extended Mix".
+    public var version: String?
+    /// Text around the track on the page, for example a teaser.
+    public var context: String?
+
+    public init(artists: [String], title: String, version: String? = nil, context: String? = nil) {
+        self.artists = artists
+        self.title = title
+        self.version = version
+        self.context = context
+    }
+
+    /// "Artist – Title (Version)", for lists and logs.
+    public var displayName: String {
+        var name = title
+        if let version, !version.isEmpty { name += " (\(version))" }
+        return artists.isEmpty ? name : artists.joined(separator: ", ") + " – " + name
+    }
+}
+
+public struct AlbumRef: Codable, Hashable {
+    public var artists: [String]
+    public var title: String
+
+    public init(artists: [String], title: String) {
+        self.artists = artists
+        self.title = title
+    }
+
+    public var displayName: String {
+        artists.isEmpty ? title : artists.joined(separator: ", ") + " – " + title
+    }
+}
+
+/// One thing to play. A track can have several readings when the page does not
+/// make clear which part is the artist and which is the title. The resolver tries
+/// them in order.
+public enum QueueItem: Codable, Hashable {
+    case track([TrackRef])
+    case album(AlbumRef)
+
+    public var displayName: String {
+        switch self {
+        case .track(let readings): return readings.first?.displayName ?? ""
+        case .album(let album): return album.displayName
+        }
+    }
+}
+
+/// The page that an entry comes from.
+public struct Origin: Codable, Hashable {
+    public var pageURL: URL
+    public var pageTitle: String?
+    /// The start of the track in a video, for example a DJ set.
+    public var offset: TimeInterval?
+
+    public init(pageURL: URL, pageTitle: String? = nil, offset: TimeInterval? = nil) {
+        self.pageURL = pageURL
+        self.pageTitle = pageTitle
+        self.offset = offset
+    }
+}
+
+/// An item that a page gives, before it goes into the queue.
+public struct Candidate: Hashable {
+    public var item: QueueItem
+    public var knownLinks: [ServiceLink]
+    public var offset: TimeInterval?
+
+    public init(item: QueueItem, knownLinks: [ServiceLink] = [], offset: TimeInterval? = nil) {
+        self.item = item
+        self.knownLinks = knownLinks
+        self.offset = offset
+    }
+}
+
+public struct QueueEntry: Codable, Hashable, Identifiable {
+    public var id: UUID
+    public var item: QueueItem
+    public var knownLinks: [ServiceLink]
+    public var origin: Origin
+    public var addedAt: Date
+    public var played: Bool
+
+    public init(id: UUID = UUID(), item: QueueItem, knownLinks: [ServiceLink] = [], origin: Origin,
+                addedAt: Date = Date(), played: Bool = false) {
+        self.id = id
+        self.item = item
+        self.knownLinks = knownLinks
+        self.origin = origin
+        self.addedAt = addedAt
+        self.played = played
+    }
+}
