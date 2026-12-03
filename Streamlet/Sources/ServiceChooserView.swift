@@ -653,7 +653,19 @@ private struct IconGradientButtonStyle: ButtonStyle {
                             startPoint: UnitPoint(x: 0.6, y: 0.2),
                             endPoint: .bottomLeading
                         ))
-                        shape.strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+                        // The same thin edge as the glass tiles: light on the top edge.
+                        shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                        shape.strokeBorder(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(isHovered ? 0.42 : 0.34), location: 0),
+                                    .init(color: Color.white.opacity(0), location: 0.3),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
                     }
                     .brightness(pressed ? -0.04 : (isHovered ? 0.04 : 0))
                 )
