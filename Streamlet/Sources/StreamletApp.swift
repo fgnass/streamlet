@@ -288,9 +288,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             guard let webView = self?.webViewController?.webView else { return }
             webView.load(URLRequest(url: url))
         }
+        store.serviceWebView = { [weak self] in self?.webViewController?.webView }
     }
 
-    /// The queue window, with the field to import tracks from a page.
+    /// The window to import tracks from a page, with the list of imported tracks.
     @MainActor func openQueue() {
         playerPanel?.close()
         showInDock()
@@ -301,7 +302,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
                 backing: .buffered,
                 defer: false
             )
-            window.title = "Track Queue"
+            window.title = "Import Tracks"
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: QueueView(store: FeedStore.shared, model: importModel))
             window.setFrameAutosaveName("StreamletTrackQueue")

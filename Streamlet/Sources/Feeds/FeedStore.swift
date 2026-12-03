@@ -1,9 +1,11 @@
 import Foundation
 import StreamletFeeds
+import WebKit
 
-/// The queue of tracks from web pages, and where they are in the open service.
+/// The list of tracks from web pages, and where they are in the open service.
 /// Entries do not belong to a service: they are found in the open service when needed,
-/// and the result is cached. Both are saved in Application Support.
+/// and the result is cached. From the list, they go into the queue of the service's
+/// own player. List and cache are saved in Application Support.
 @MainActor
 final class FeedStore: ObservableObject {
     static let shared = FeedStore()
@@ -23,6 +25,8 @@ final class FeedStore: ObservableObject {
     @Published private(set) var cache = ResolverCache()
     @Published private(set) var resolvingID: UUID?
     @Published private(set) var failedIDs: Set<UUID> = []
+    /// The last problem when tracks went to the service, for the window to show.
+    @Published var sendError: String?
     /// The service that is open now.
     @Published var service: ServiceID? {
         didSet {
@@ -34,9 +38,12 @@ final class FeedStore: ObservableObject {
 
     /// Opens a URL in the web player. The app sets it.
     var open: ((URL) -> Void)?
+    /// The web view of the service page. The app sets it.
+    var serviceWebView: (() -> WKWebView?)?
 
     private let directory: URL
     private var resolveTask: Task<Void, Never>?
+    private var sendTask: Task<Void, Never>?
 
     init(directory: URL? = nil) {
         self.directory = directory ?? FileManager.default
@@ -46,24 +53,28 @@ final class FeedStore: ObservableObject {
         cache = load(ResolverCache.self, from: "resolver-cache.json") ?? ResolverCache()
     }
 
-    // MARK: Queue
+    var canSend: Bool { service.map(ServiceQueue.supports) ?? false }
 
-    /// Adds the tracks of a page. Items that wait in the queue already are not added again.
-    /// Returns the number of new entries.
+    // MARK: List
+
+    /// Adds the tracks of a page. Items that are in the list and not sent yet are not added
+    /// again. Returns the new entries.
     @discardableResult
-    func add(_ candidates: [Candidate], from origin: Origin) -> Int {
-        let waiting = Set(entries.filter { !$0.played }.map(\.item))
+    func add(_ candidates: [Candidate], from origin: Origin, send: Bool = false) -> [QueueEntry] {
+        let waiting = Set(entries.filter { !$0.sent }.map(\.item))
         var seen = Set<QueueItem>()
         let new = candidates.compactMap { candidate -> QueueEntry? in
             guard !waiting.contains(candidate.item), seen.insert(candidate.item).inserted else { return nil }
             var entryOrigin = origin
             entryOrigin.offset = candidate.offset
-            return QueueEntry(item: candidate.item, knownLinks: candidate.knownLinks, origin: entryOrigin)
+            return QueueEntry(item: candidate.item, knownLinks: candidate.knownLinks, origin: entryOrigin,
+                              sendWhenFound: send)
         }
         entries += new
         saveQueue()
         resolvePending()
-        return new.count
+        sendReady()
+        return new
     }
 
     func remove(_ ids: Set<UUID>) {
@@ -71,8 +82,8 @@ final class FeedStore: ObservableObject {
         saveQueue()
     }
 
-    func removePlayed() {
-        entries.removeAll(where: \.played)
+    func removeSent() {
+        entries.removeAll(where: \.sent)
         saveQueue()
     }
 
@@ -81,24 +92,87 @@ final class FeedStore: ObservableObject {
         saveQueue()
     }
 
-    /// Opens the entry in the web player.
-    func play(_ entry: QueueEntry) {
+    /// Shows the track or album in the web player. This loads a new page, so playback stops.
+    func show(_ entry: QueueEntry) {
         guard case .found(let url, _) = state(of: entry) else { return }
-        if let index = entries.firstIndex(where: { $0.id == entry.id }) {
-            entries[index].played = true
-            saveQueue()
-        }
         open?(url)
+    }
+
+    // MARK: Sending to the service
+
+    /// The entries go into the service's queue, in list order, each as soon as it is found.
+    func send(_ ids: Set<UUID>) {
+        guard canSend else { return }
+        sendError = nil
+        for index in entries.indices where ids.contains(entries[index].id) && !entries[index].sent {
+            entries[index].sendWhenFound = true
+        }
+        saveQueue()
+        resolvePending()
+        sendReady()
+    }
+
+    func sendAll() {
+        send(Set(entries.filter { !$0.sent }.map(\.id)))
+    }
+
+    /// Sends the waiting entries up to the first one that is still being searched.
+    /// The order of the list stays the order in the service's queue.
+    private func sendReady() {
+        guard sendTask == nil, let service, ServiceQueue.supports(service) else { return }
+        var ready: [Int] = []
+        for index in entries.indices where entries[index].sendWhenFound && !entries[index].sent {
+            switch state(of: entries[index]) {
+            case .pending, .resolving: break
+            default:
+                ready.append(index)
+                continue
+            }
+            break
+        }
+        guard !ready.isEmpty else { return }
+        let sending = ready.map { entries[$0] }
+        let ids = sending.flatMap { entry in result(of: entry, service: service).map { ServiceQueue.trackIDs(for: $0, service: service) } ?? [] }
+        sendTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                if !ids.isEmpty {
+                    _ = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
+                }
+                self.finishSending(sending, sent: true)
+            } catch {
+                self.sendError = error.localizedDescription
+                self.finishSending(sending, sent: false)
+            }
+            self.sendTask = nil
+            // More entries can be ready now.
+            if self.sendError == nil { self.sendReady() }
+        }
+    }
+
+    /// Found entries are sent. Entries that were not found, or that failed, stay in the list.
+    private func finishSending(_ sending: [QueueEntry], sent: Bool) {
+        let found = Set(sending.filter { state(of: $0).isFound }.map(\.id))
+        let ids = Set(sending.map(\.id))
+        for index in entries.indices where ids.contains(entries[index].id) {
+            entries[index].sendWhenFound = false
+            if sent, found.contains(entries[index].id) { entries[index].sent = true }
+        }
+        saveQueue()
     }
 
     // MARK: Resolving
 
+    private func result(of entry: QueueEntry, service: ServiceID) -> ResolverCache.Result? {
+        if let link = entry.knownLinks.first(where: { $0.service == service }) {
+            return .track(SearchHit(artists: [], title: "", url: link.url))
+        }
+        return cache.result(for: entry.item, service: service)
+    }
+
     func state(of entry: QueueEntry) -> ResolveState {
         guard let service else { return .unsupported }
-        if let link = entry.knownLinks.first(where: { $0.service == service }) {
-            return .found(link.url, trackCount: nil)
-        }
-        switch cache.result(for: entry.item, service: service) {
+        switch result(of: entry, service: service) {
         case .track(let hit): return .found(hit.url, trackCount: nil)
         case .album(let album, let tracks): return .found(album.url, trackCount: tracks.count)
         case .notFound: return .notFound
@@ -116,12 +190,12 @@ final class FeedStore: ObservableObject {
         }
     }
 
-    /// Finds the waiting entries in the open service, one after the other.
+    /// Finds the entries that are not sent yet in the open service, one after the other.
     func resolvePending() {
         guard resolveTask == nil else { return }
         resolveTask = Task { [weak self] in
             while let self, let service = self.service, let adapter = Self.adapter(for: service),
-                  let entry = self.entries.first(where: { !$0.played && self.state(of: $0) == .pending }) {
+                  let entry = self.nextToResolve() {
                 self.resolvingID = entry.id
                 let result = await Self.resolve(entry.item, with: Resolver(adapter: adapter))
                 self.resolvingID = nil
@@ -133,11 +207,19 @@ final class FeedStore: ObservableObject {
                 } else {
                     self.failedIDs.insert(entry.id)
                 }
+                self.sendReady()
                 // Deezer allows 50 requests in 5 seconds. A track takes up to four.
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
             self?.resolveTask = nil
+            self?.sendReady()
         }
+    }
+
+    /// Entries that wait to be sent come first, then the rest in list order.
+    private func nextToResolve() -> QueueEntry? {
+        let open = entries.filter { !$0.sent && state(of: $0) == .pending }
+        return open.first(where: \.sendWhenFound) ?? open.first
     }
 
     /// The result for the cache, or nil when the search failed.
@@ -172,4 +254,11 @@ final class FeedStore: ObservableObject {
 
     private func saveQueue() { save(entries, to: "queue.json") }
     private func saveCache() { save(cache, to: "resolver-cache.json") }
+}
+
+extension FeedStore.ResolveState {
+    var isFound: Bool {
+        if case .found = self { return true }
+        return false
+    }
 }

@@ -1,0 +1,92 @@
+import Foundation
+import StreamletFeeds
+import WebKit
+
+/// Puts tracks into the queue of the service's own player, in the open page.
+/// The service then plays them like tracks that the user added there.
+@MainActor
+enum ServiceQueue {
+    enum QueueError: LocalizedError {
+        case unsupported(ServiceID)
+        case noPage
+        case page(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupported(let service): return "Streamlet cannot add tracks to the \(service.name) queue yet."
+            case .noPage: return "Open the service in the web player first."
+            case .page(let message): return message
+            }
+        }
+    }
+
+    static func supports(_ service: ServiceID) -> Bool {
+        service == .deezer
+    }
+
+    /// The ids that the service needs for a search result, in playing order.
+    static func trackIDs(for result: ResolverCache.Result, service: ServiceID) -> [String] {
+        guard service == .deezer else { return [] }
+        switch result {
+        case .track(let hit): return DeezerAdapter.trackID(hit.url).map { [$0] } ?? []
+        case .album(_, let tracks): return tracks.compactMap { DeezerAdapter.trackID($0.url) }
+        case .notFound: return []
+        }
+    }
+
+    /// Adds the tracks after the current track and the tracks added before.
+    /// Returns the number of tracks that the service took.
+    static func add(_ trackIDs: [String], service: ServiceID, in webView: WKWebView?) async throws -> Int {
+        guard supports(service) else { throw QueueError.unsupported(service) }
+        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
+            throw QueueError.noPage
+        }
+        let ids = trackIDs.filter { !$0.isEmpty && $0.count <= 20 && $0.allSatisfy(\.isNumber) }
+        guard !ids.isEmpty else { return 0 }
+        let value = try await webView.callAsyncJavaScript(deezerScript, arguments: ["ids": ids], in: nil, contentWorld: .page)
+        guard let result = value as? [String: Any] else { throw QueueError.page("Deezer did not answer.") }
+        if let message = PlayerState.validText(result["error"]) { throw QueueError.page(message) }
+        return (result["added"] as? NSNumber)?.intValue ?? 0
+    }
+
+    /// Deezer's web player has its queue in `window.dzPlayer`. `enqueueTracks` does the
+    /// same as "Add to queue" in Deezer's menus. It needs the full track data, which the
+    /// page's own gateway gives for the track ids.
+    private static let deezerScript = #"""
+    const player = window.dzPlayer;
+    if (!player || typeof player.enqueueTracks !== 'function' || typeof player.getTrackList !== 'function') {
+        return { error: 'The Deezer player is not ready. Wait until the page has loaded.' };
+    }
+    async function gateway(method, body, token) {
+        const response = await fetch('/ajax/gw-light.php?method=' + method + '&input=3&api_version=1.0&api_token=' +
+            encodeURIComponent(token), { method: 'POST', credentials: 'include', body: JSON.stringify(body) });
+        if (!response.ok) throw new Error('Deezer answered with HTTP ' + response.status);
+        return response.json();
+    }
+    try {
+        const user = (await gateway('deezer.getUserData', {}, '')).results || {};
+        if (!user.checkForm || !(Number(user.USER && user.USER.USER_ID) > 0)) {
+            return { error: 'Sign in to Deezer first.' };
+        }
+        let tracks = [];
+        for (let i = 0; i < ids.length; i += 100) {
+            const answer = await gateway('song.getListData', { sng_ids: ids.slice(i, i + 100) }, user.checkForm);
+            tracks = tracks.concat((answer.results && answer.results.data) || []);
+        }
+        if (!tracks.length) return { added: 0 };
+        const before = (player.getTrackList() || []).length;
+        player.enqueueTracks(tracks, { TYPE: 'track_page', ID: String(tracks[0].SNG_ID), CONTEXT_ID: '' });
+        let after = before;
+        for (let i = 0; i < 20 && after <= before; i++) {
+            await new Promise(function(resolve) { setTimeout(resolve, 100); });
+            after = (player.getTrackList() || []).length;
+        }
+        if (after <= before) {
+            return { error: 'Deezer did not take the tracks. Play something in Deezer, then try again.' };
+        }
+        return { added: after - before };
+    } catch (e) {
+        return { error: String(e && e.message || e) };
+    }
+    """#
+}

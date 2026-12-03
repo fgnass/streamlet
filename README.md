@@ -59,8 +59,9 @@ service suggestions, it loads their icons once from the services' websites.
 When you import tracks from a page (menu bar item → right-click → Import Tracks…),
 Streamlet loads that page in a hidden web view: byte.fm, youtube.com or
 open.spotify.com. To find the tracks in the open service, it sends their artists
-and titles to that service, for example to api.deezer.com. The queue and the
-search results stay in `~/Library/Application Support/Streamlet`.
+and titles to that service, for example to api.deezer.com. Then it adds them to
+the queue of the service's player in the open page. The list of imported tracks
+and the search results stay in `~/Library/Application Support/Streamlet`.
 
 To sign out of all services: menu bar item → right-click → Clear Website Data….
 

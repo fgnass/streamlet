@@ -55,11 +55,13 @@ final class ImportModel: ObservableObject {
         preview = nil
     }
 
-    func addToQueue(_ store: FeedStore) {
+    /// Adds the tracks to the list. With `send`, they also go into the service's queue.
+    func add(to store: FeedStore, send: Bool) {
         guard let preview else { return }
-        let added = store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle))
+        let added = store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle),
+                              send: send).count
         let skipped = preview.candidates.count - added
-        error = skipped > 0 ? "\(skipped) of the tracks were in the queue already." : nil
+        error = skipped > 0 ? "\(skipped) of the tracks were in the list already." : nil
         self.preview = nil
         urlText = ""
     }
@@ -118,9 +120,9 @@ struct QueueView: View {
                     Image(systemName: "music.note.list")
                         .font(.system(size: 32))
                         .foregroundColor(.secondary)
-                    Text("The queue is empty")
+                    Text("No tracks yet")
                         .font(.headline)
-                    Text("Paste a link to a page with tracks, for example a byte.fm show, a DJ set on YouTube or a Spotify playlist.")
+                    Text("Paste a link to a page with tracks, for example a byte.fm show, a DJ set on YouTube or a Spotify playlist. Streamlet finds the tracks in the open service and adds them to its queue.")
                         .font(.callout)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -130,47 +132,63 @@ struct QueueView: View {
             } else {
                 List(selection: $selection) {
                     ForEach(store.entries) { entry in
-                        QueueRow(entry: entry, state: store.state(of: entry))
+                        QueueRow(entry: entry, state: store.state(of: entry), serviceName: store.service?.name)
                             .tag(entry.id)
                     }
                 }
                 .contextMenu(forSelectionType: UUID.self) { ids in
+                    if let service = store.service, store.canSend {
+                        Button("Add to \(service.name) Queue") { store.send(ids) }
+                    }
                     if ids.count == 1, let entry = store.entries.first(where: { ids.contains($0.id) }) {
-                        Button("Play") { store.play(entry) }
-                            .disabled(!store.state(of: entry).isFound)
+                        if let service = store.service {
+                            Button("Show in \(service.name)") { store.show(entry) }
+                                .disabled(!store.state(of: entry).isFound)
+                        }
                         Button("Open Source Page") { NSWorkspace.shared.open(entry.origin.pageURL) }
                     }
+                    Divider()
                     Button("Remove") { store.remove(ids) }
                 } primaryAction: { ids in
-                    if ids.count == 1, let entry = store.entries.first(where: { ids.contains($0.id) }) {
-                        store.play(entry)
-                    }
+                    store.send(ids)
                 }
                 .onDeleteCommand { store.remove(selection) }
             }
             Divider()
-            HStack {
-                Text(summary)
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                Spacer()
-                Button("Remove Played") { store.removePlayed() }
-                    .disabled(!store.entries.contains(where: \.played))
-                Button("Clear") { store.removeAll() }
+            VStack(alignment: .leading, spacing: 8) {
+                if let error = store.sendError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundColor(.secondary)
+                }
+                HStack {
+                    Text(summary)
+                        .font(.callout)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Menu("Remove") {
+                        Button("Remove Added Tracks") { store.removeSent() }
+                            .disabled(!store.entries.contains(where: \.sent))
+                        Button("Remove All") { store.removeAll() }
+                    }
+                    .fixedSize()
                     .disabled(store.entries.isEmpty)
+                    if let service = store.service, store.canSend {
+                        Button("Add All to \(service.name) Queue") { store.sendAll() }
+                            .disabled(!store.entries.contains { !$0.sent && !$0.sendWhenFound })
+                    }
+                }
             }
             .padding(12)
         }
     }
 
     private var summary: String {
-        let waiting = store.entries.filter { !$0.played }.count
-        guard let service = store.service else { return "\(waiting) waiting · Open a service to play" }
-        let found = store.entries.filter { !$0.played && store.state(of: $0).isFound }.count
-        if store.entries.contains(where: { store.state(of: $0) == .unsupported }) {
-            return "\(waiting) waiting · \(service.name) is not supported yet"
-        }
-        return "\(waiting) waiting · \(found) found on \(service.name)"
+        let open = store.entries.filter { !$0.sent }
+        guard let service = store.service else { return "\(open.count) not added · Open a service" }
+        guard store.canSend else { return "\(open.count) not added · \(service.name) is not supported yet" }
+        let found = open.filter { store.state(of: $0).isFound }.count
+        return "\(open.count) not added · \(found) of them found on \(service.name)"
     }
 }
 
@@ -196,8 +214,14 @@ private struct PreviewList: View {
                 Spacer()
                 Button("Cancel") { model.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Add to Queue") { model.addToQueue(store) }
-                    .keyboardShortcut(.defaultAction)
+                if let service = store.service, store.canSend {
+                    Button("Add to List") { model.add(to: store, send: false) }
+                    Button("Add to \(service.name) Queue") { model.add(to: store, send: true) }
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Add to List") { model.add(to: store, send: false) }
+                        .keyboardShortcut(.defaultAction)
+                }
             }
             .padding(12)
         }
@@ -214,14 +238,24 @@ private struct PreviewList: View {
 private struct QueueRow: View {
     let entry: QueueEntry
     let state: FeedStore.ResolveState
+    let serviceName: String?
 
     var body: some View {
         HStack(spacing: 8) {
-            StateIcon(state: state)
-                .frame(width: 16)
+            Group {
+                if entry.sent {
+                    Image(systemName: "checkmark.circle.fill").foregroundColor(.accentColor)
+                        .help("Added to the \(serviceName ?? "service") queue")
+                } else if entry.sendWhenFound, !state.isFound {
+                    ProgressView().controlSize(.mini).help("Goes to the queue when found")
+                } else {
+                    StateIcon(state: state)
+                }
+            }
+            .frame(width: 16)
             ItemLabel(item: entry.item, offset: nil, source: entry.origin.pageTitle ?? entry.origin.pageURL.host)
         }
-        .opacity(entry.played ? 0.5 : 1)
+        .opacity(entry.sent ? 0.5 : 1)
     }
 }
 
@@ -290,18 +324,11 @@ private struct StateIcon: View {
         case .resolving:
             ProgressView().controlSize(.mini)
         case .found:
-            Image(systemName: "play.circle").foregroundColor(.accentColor).help("Double-click to play")
+            Image(systemName: "circle").foregroundColor(.accentColor).help("Found. Double-click to add it to the queue.")
         case .notFound:
             Image(systemName: "questionmark.circle").foregroundColor(.secondary).help("Not found in this service")
         case .failed:
             Image(systemName: "exclamationmark.triangle").foregroundColor(.secondary).help("The search failed. Streamlet tries again later.")
         }
-    }
-}
-
-extension FeedStore.ResolveState {
-    var isFound: Bool {
-        if case .found = self { return true }
-        return false
     }
 }

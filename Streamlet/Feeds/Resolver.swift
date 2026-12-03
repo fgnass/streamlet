@@ -144,6 +144,15 @@ public struct DeezerAdapter: SearchAdapter {
         }
     }
 
+    /// The id in a track link: "https://www.deezer.com/track/123" or ".../de/track/123" gives "123".
+    public static func trackID(_ url: URL) -> String? {
+        guard let host = url.host, ServiceID.forHost(host) == .deezer else { return nil }
+        let parts = url.pathComponents
+        guard let index = parts.lastIndex(of: "track"), index + 1 < parts.count else { return nil }
+        let id = parts[index + 1]
+        return !id.isEmpty && id.count <= 20 && id.allSatisfy(\.isASCII) && id.allSatisfy(\.isNumber) ? id : nil
+    }
+
     private static func deezerURL(_ text: String) -> URL? {
         guard let url = URL(string: text), url.scheme == "https",
               let host = url.host, ServiceID.forHost(host) == .deezer

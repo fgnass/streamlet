@@ -124,15 +124,34 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
     public var knownLinks: [ServiceLink]
     public var origin: Origin
     public var addedAt: Date
-    public var played: Bool
+    /// The entry is in the queue of a service.
+    public var sent: Bool
+    /// The entry goes to the queue of the service as soon as it is found there.
+    public var sendWhenFound: Bool
 
     public init(id: UUID = UUID(), item: QueueItem, knownLinks: [ServiceLink] = [], origin: Origin,
-                addedAt: Date = Date(), played: Bool = false) {
+                addedAt: Date = Date(), sent: Bool = false, sendWhenFound: Bool = false) {
         self.id = id
         self.item = item
         self.knownLinks = knownLinks
         self.origin = origin
         self.addedAt = addedAt
-        self.played = played
+        self.sent = sent
+        self.sendWhenFound = sendWhenFound
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, item, knownLinks, origin, addedAt, sent, sendWhenFound
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        item = try container.decode(QueueItem.self, forKey: .item)
+        knownLinks = try container.decodeIfPresent([ServiceLink].self, forKey: .knownLinks) ?? []
+        origin = try container.decode(Origin.self, forKey: .origin)
+        addedAt = try container.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
+        sent = try container.decodeIfPresent(Bool.self, forKey: .sent) ?? false
+        sendWhenFound = try container.decodeIfPresent(Bool.self, forKey: .sendWhenFound) ?? false
     }
 }

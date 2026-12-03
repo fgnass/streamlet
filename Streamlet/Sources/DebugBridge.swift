@@ -1,6 +1,7 @@
 #if STREAMLET_BRIDGE
 import AppKit
 import Network
+import StreamletFeeds
 import WebKit
 
 /// Lets a development tool look into the service page and act on it, for example
@@ -17,6 +18,9 @@ import WebKit
 ///   GET  /screenshot            PNG of the page
 ///   POST /navigate              body: URL. Loads the page (playback stops).
 ///   POST /click?x=<x>&y=<y>     a real mouse click, in points from the top left of the page
+///   POST /import?send=1         body: URL of a page. Reads its tracks into the list (send: and the service queue)
+///   POST /send                  body: part of an entry name. Sends the matching entries to the service queue
+///   GET  /feeds                 the list of imported tracks and their state
 @MainActor
 final class DebugBridge {
     static let shared = DebugBridge()
@@ -154,8 +158,43 @@ final class DebugBridge {
         case ("GET", "/screenshot"): return await screenshot()
         case ("POST", "/navigate"): return navigate(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/click"): return click(request.query)
+        case ("POST", "/import"): return await importTracks(String(decoding: request.body, as: UTF8.self), send: request.query["send"] == "1")
+        case ("GET", "/feeds"): return feeds()
+        case ("POST", "/send"): return sendEntries(String(decoding: request.body, as: UTF8.self))
         default: return .error("unknown request", status: 404)
         }
+    }
+
+    // MARK: Feeds
+
+    private func importTracks(_ text: String, send: Bool) async -> Response {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return .error("need a URL") }
+        do {
+            let result = try await PageLoader().load(url)
+            let added = FeedStore.shared.add(result.candidates, from: Origin(pageURL: url, pageTitle: result.pageTitle), send: send)
+            return .json(["read": result.candidates.count, "added": added.count])
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    private func sendEntries(_ text: String) -> Response {
+        let store = FeedStore.shared
+        let ids = Set(store.entries.filter { $0.item.displayName.localizedCaseInsensitiveContains(text) }.map(\.id))
+        store.send(ids)
+        return .json(["matched": ids.count])
+    }
+
+    private func feeds() -> Response {
+        let store = FeedStore.shared
+        return .json([
+            "service": store.service?.rawValue as Any? ?? NSNull(),
+            "sendError": store.sendError as Any? ?? NSNull(),
+            "entries": store.entries.map { entry -> [String: Any] in
+                ["name": entry.item.displayName, "sent": entry.sent, "sendWhenFound": entry.sendWhenFound,
+                 "state": String(describing: store.state(of: entry))]
+            },
+        ])
     }
 
     // MARK: Actions

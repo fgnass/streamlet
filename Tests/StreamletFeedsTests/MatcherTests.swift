@@ -67,6 +67,14 @@ final class MatcherTests: XCTestCase {
         XCTAssertEqual(Matcher.best(for: ref, in: hits)?.title, "La La Tune (A-Trak Remix)")
     }
 
+    func testDeezerTrackID() {
+        XCTAssertEqual(DeezerAdapter.trackID(URL(string: "https://www.deezer.com/track/3316165831")!), "3316165831")
+        XCTAssertEqual(DeezerAdapter.trackID(URL(string: "https://www.deezer.com/de/track/42?utm=x")!), "42")
+        XCTAssertNil(DeezerAdapter.trackID(URL(string: "https://www.deezer.com/album/42")!))
+        XCTAssertNil(DeezerAdapter.trackID(URL(string: "https://example.com/track/42")!))
+        XCTAssertNil(DeezerAdapter.trackID(URL(string: "https://www.deezer.com/track/12a")!))
+    }
+
     func testAlbumMatch() {
         let album = AlbumRef(artists: ["Lael Neale"], title: "As Killers Do")
         let url = URL(string: "https://www.deezer.com/album/1")!
