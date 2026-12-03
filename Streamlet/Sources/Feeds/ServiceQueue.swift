@@ -25,7 +25,7 @@ enum ServiceQueue {
     }
 
     /// The ids that the service needs for a search result, in playing order.
-    static func trackIDs(for result: ResolverCache.Result, service: ServiceID) -> [String] {
+    static func trackIDs(for result: ResolverCache.Result, service: ServiceID, albums: AlbumSelection = .all) -> [String] {
         let id: (URL) -> String?
         switch service {
         case .deezer: id = DeezerAdapter.trackID
@@ -34,7 +34,7 @@ enum ServiceQueue {
         }
         switch result {
         case .track(let hit): return id(hit.url).map { [$0] } ?? []
-        case .album(_, let tracks): return tracks.compactMap { id($0.url) }
+        case .album(_, let tracks): return albums.tracks(of: tracks).compactMap { id($0.url) }
         case .notFound: return []
         }
     }

@@ -53,6 +53,44 @@ final class ResolverTests: XCTestCase {
         XCTAssertEqual(result?.album.title, "As Killers Do")
         XCTAssertEqual(result?.tracks.count, 10)
         XCTAssertEqual(result?.tracks.first?.title, "I Wanna Be Unwound")
+        // Deezer ranks the tracks by popularity
+        XCTAssertEqual(result?.tracks.first?.plays, 421833)
+        XCTAssertEqual(AlbumSelection.mostPlayed.tracks(of: result?.tracks ?? []).map(\.title), ["As Killers Do"])
+    }
+
+    func testAlbumSelection() {
+        func hit(_ title: String, _ plays: Int?) -> SearchHit {
+            SearchHit(artists: ["A"], title: title, url: URL(string: "https://www.deezer.com/track/1")!, plays: plays)
+        }
+        let tracks = [hit("One", 10), hit("Two", 50), hit("Three", 5), hit("Four", 30)]
+        XCTAssertEqual(AlbumSelection.all.tracks(of: tracks), tracks)
+        XCTAssertEqual(AlbumSelection.mostPlayed.tracks(of: tracks).map(\.title), ["Two"])
+        // Album order stays
+        XCTAssertEqual(AlbumSelection.twoMostPlayed.tracks(of: tracks).map(\.title), ["Two", "Four"])
+        // Without play counts, the first tracks count
+        let unknown = [hit("One", nil), hit("Two", nil), hit("Three", nil)]
+        XCTAssertEqual(AlbumSelection.twoMostPlayed.tracks(of: unknown).map(\.title), ["One", "Two"])
+        XCTAssertEqual(AlbumSelection.twoMostPlayed.tracks(of: [hit("One", 1)]).map(\.title), ["One"])
+        XCTAssertEqual(AlbumSelection.mostPlayed.tracks(of: []), [])
+    }
+
+    func testCacheUpgradeDropsAlbums() throws {
+        let hit = SearchHit(artists: ["Foo"], title: "Bar", url: URL(string: "https://www.deezer.com/track/1")!)
+        let album = AlbumHit(artists: ["Foo"], title: "Baz", url: URL(string: "https://www.deezer.com/album/2")!, id: "2")
+        let track = QueueItem.track([TrackRef(artists: ["Foo"], title: "Bar")])
+        let albumItem = QueueItem.album(AlbumRef(artists: ["Foo"], title: "Baz"))
+        var cache = ResolverCache()
+        cache.store(.track(hit), for: track, service: .deezer)
+        cache.store(.album(album, tracks: [hit]), for: albumItem, service: .deezer)
+        XCTAssertFalse(cache.upgrade())
+        // A cache from before version 2 has no "version"
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(cache)) as! [String: Any]
+        json["version"] = nil
+        var old = try JSONDecoder().decode(ResolverCache.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertTrue(old.upgrade())
+        XCTAssertEqual(old.result(for: track, service: .deezer), .track(hit))
+        XCTAssertNil(old.result(for: albumItem, service: .deezer))
+        XCTAssertFalse(old.upgrade())
     }
 
     func testCache() {

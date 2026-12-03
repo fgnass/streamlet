@@ -19,8 +19,21 @@ public struct ResolverCache: Codable, Equatable {
     public static let notFoundLifetime: TimeInterval = 7 * 24 * 3600
 
     private var entries: [String: Entry] = [:]
+    /// nil for caches from before version 2
+    private var version: Int?
 
-    public init() {}
+    public init() {
+        version = 2
+    }
+
+    /// Version 2 knows how often the tracks of an album were played. Albums from older
+    /// caches are searched again. Returns true when the cache changed.
+    public mutating func upgrade() -> Bool {
+        guard version ?? 1 < 2 else { return false }
+        entries = entries.filter { if case .album = $0.value.result { return false } else { return true } }
+        version = 2
+        return true
+    }
 
     public static func key(for item: QueueItem, service: ServiceID) -> String {
         switch item {

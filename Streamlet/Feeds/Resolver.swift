@@ -88,6 +88,7 @@ public struct DeezerAdapter: SearchAdapter {
             let title: String
             let link: String
             let artist: Artist
+            let rank: Int?
         }
         let data: [Track]
     }
@@ -132,7 +133,7 @@ public struct DeezerAdapter: SearchAdapter {
         guard let list = try? JSONDecoder().decode(TrackList.self, from: data) else { return [] }
         return list.data.compactMap { track in
             guard let url = deezerURL(track.link) else { return nil }
-            return SearchHit(artists: [track.artist.name], title: track.title, url: url)
+            return SearchHit(artists: [track.artist.name], title: track.title, url: url, plays: track.rank)
         }
     }
 

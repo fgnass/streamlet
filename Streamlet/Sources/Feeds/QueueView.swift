@@ -167,6 +167,9 @@ struct QueueView: View {
                         .font(.callout)
                         .foregroundColor(.secondary)
                     Spacer()
+                    if store.entries.contains(where: { $0.item.isAlbum && !store.isSent($0) }) {
+                        AlbumSelectionPicker(store: store)
+                    }
                     Menu("Remove") {
                         Button("Remove Added Tracks") { store.removeSent() }
                             .disabled(!store.entries.contains(where: store.isSent))
@@ -213,6 +216,9 @@ private struct PreviewList: View {
                     .font(.callout)
                     .foregroundColor(.secondary)
                 Spacer()
+                if preview.candidates.contains(where: { $0.item.isAlbum }) {
+                    AlbumSelectionPicker(store: store)
+                }
                 Button("Cancel") { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                 if let service = store.service, store.canSend {
@@ -233,6 +239,29 @@ private struct PreviewList: View {
         let tracks = preview.candidates.count - albums
         return [tracks > 0 ? "\(tracks) tracks" : nil, albums > 0 ? "\(albums) albums" : nil]
             .compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// Which tracks of an album go to the queue: all of them, or only the most played.
+private struct AlbumSelectionPicker: View {
+    @ObservedObject var store: FeedStore
+
+    var body: some View {
+        Picker("Albums:", selection: $store.albumSelection) {
+            Text("All Tracks").tag(AlbumSelection.all)
+            Text("Top Track").tag(AlbumSelection.mostPlayed)
+            Text("Top 2 Tracks").tag(AlbumSelection.twoMostPlayed)
+        }
+        .pickerStyle(.menu)
+        .fixedSize()
+        .help("Which tracks of an album go to the queue. Top tracks are the most played ones.")
+    }
+}
+
+private extension QueueItem {
+    var isAlbum: Bool {
+        if case .album = self { return true }
+        return false
     }
 }
 

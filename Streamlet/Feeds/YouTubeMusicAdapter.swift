@@ -108,8 +108,27 @@ public struct YouTubeMusicAdapter: SearchAdapter {
         rows(in: data).compactMap { row in
             guard let id = row.videoID, isID(id), let url = URL(string: "https://music.youtube.com/watch?v=\(id)") else { return nil }
             let artists = row.artists
-            return SearchHit(artists: artists.isEmpty ? defaultArtists : artists, title: row.text(0), url: url)
+            let plays = row.columns.indices.dropFirst().lazy.compactMap { playCount(row.text($0)) }.first
+            return SearchHit(artists: artists.isEmpty ? defaultArtists : artists, title: row.text(0), url: url, plays: plays)
         }
+    }
+
+    private static let plays = Pattern(#"^([\d.,]+)\s*([KMB])? plays?$"#)
+
+    /// "5.7K plays" -> 5700, "1,234 plays" -> 1234. Streamlet asks in English.
+    static func playCount(_ text: String) -> Int? {
+        guard let m = plays.firstMatch(in: text.trimmingCharacters(in: .whitespaces)), let number = m[1] else { return nil }
+        let factor: Double
+        switch m[2]?.uppercased() {
+        case "K": factor = 1_000
+        case "M": factor = 1_000_000
+        case "B": factor = 1_000_000_000
+        default: factor = 1
+        }
+        // A suffix has decimals ("5.7K"); without one, "," and "." group thousands.
+        let digits = factor == 1 ? number.filter(\.isNumber) : number.replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(digits), value.isFinite, value < 1e7 else { return nil }
+        return Int(value * factor)
     }
 
     static func albums(from data: Data) -> [AlbumHit] {

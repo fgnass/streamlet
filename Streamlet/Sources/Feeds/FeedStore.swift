@@ -27,6 +27,10 @@ final class FeedStore: ObservableObject {
     @Published private(set) var failedIDs: Set<UUID> = []
     /// The last problem when tracks went to the service, for the window to show.
     @Published var sendError: String?
+    /// Which tracks of an album go to the queue. Saved in the user defaults.
+    @Published var albumSelection: AlbumSelection {
+        didSet { UserDefaults.standard.set(albumSelection.rawValue, forKey: "albumSelection") }
+    }
     /// The service that is open now.
     @Published var service: ServiceID? {
         didSet {
@@ -49,8 +53,10 @@ final class FeedStore: ObservableObject {
         self.directory = directory ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Streamlet", isDirectory: true)
+        albumSelection = UserDefaults.standard.string(forKey: "albumSelection").flatMap(AlbumSelection.init) ?? .all
         entries = load([QueueEntry].self, from: "queue.json") ?? []
         cache = load(ResolverCache.self, from: "resolver-cache.json") ?? ResolverCache()
+        if cache.upgrade() { saveCache() }
     }
 
     var canSend: Bool { service.map(ServiceQueue.supports) ?? false }
@@ -155,7 +161,7 @@ final class FeedStore: ObservableObject {
         }
         guard !ready.isEmpty else { return }
         let sending = ready.map { entries[$0] }
-        let ids = sending.flatMap { entry in result(of: entry, service: service).map { ServiceQueue.trackIDs(for: $0, service: service) } ?? [] }
+        let ids = sending.flatMap { entry in result(of: entry, service: service).map { ServiceQueue.trackIDs(for: $0, service: service, albums: albumSelection) } ?? [] }
         sendTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -197,7 +203,7 @@ final class FeedStore: ObservableObject {
         guard let service else { return .unsupported }
         switch result(of: entry, service: service) {
         case .track(let hit): return .found(hit.url, trackCount: nil)
-        case .album(let album, let tracks): return .found(album.url, trackCount: tracks.count)
+        case .album(let album, let tracks): return .found(album.url, trackCount: albumSelection.tracks(of: tracks).count)
         case .notFound: return .notFound
         case nil: break
         }

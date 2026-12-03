@@ -39,6 +39,18 @@ final class YouTubeMusicAdapterTests: XCTestCase {
         XCTAssertEqual(result?.tracks.prefix(3).map(\.title), ["I Wanna Be Unwound", "As Killers Do", "We Can Go Far Out"])
         // Album pages name no artist per track: the album artist counts
         XCTAssertEqual(result?.tracks.first?.artists, ["Lael Neale"])
+        // "9.2K plays"
+        XCTAssertEqual(result?.tracks.compactMap(\.plays).count, 10)
+        XCTAssertEqual(AlbumSelection.mostPlayed.tracks(of: result?.tracks ?? []).first?.plays, 9200)
+    }
+
+    func testPlayCount() {
+        XCTAssertEqual(YouTubeMusicAdapter.playCount("5.7K plays"), 5700)
+        XCTAssertEqual(YouTubeMusicAdapter.playCount("1.2M plays"), 1_200_000)
+        XCTAssertEqual(YouTubeMusicAdapter.playCount("1,234 plays"), 1234)
+        XCTAssertEqual(YouTubeMusicAdapter.playCount("1 play"), 1)
+        XCTAssertNil(YouTubeMusicAdapter.playCount("3:41"))
+        XCTAssertNil(YouTubeMusicAdapter.playCount("Lael Neale"))
     }
 
     func testVideoID() {

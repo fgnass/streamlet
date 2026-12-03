@@ -75,7 +75,10 @@ enum YouTubeMusicPage {
             let value = try await webView.callAsyncJavaScript(#"""
                 const config = window.ytcfg;
                 if (!config || typeof config.get !== 'function') throw new Error('YouTube Music is not ready.');
-                const request = Object.assign({ context: config.get('INNERTUBE_CONTEXT') }, JSON.parse(body));
+                // Streamlet reads the answers in English: type words like "Album", "5.7K plays".
+                const context = JSON.parse(JSON.stringify(config.get('INNERTUBE_CONTEXT') || {}));
+                context.client = Object.assign({}, context.client, { hl: 'en' });
+                const request = Object.assign({ context: context }, JSON.parse(body));
                 const response = await fetch('/youtubei/v1/' + endpoint + '?prettyPrint=false', {
                     method: 'POST', credentials: 'include',
                     headers: { 'content-type': 'application/json',

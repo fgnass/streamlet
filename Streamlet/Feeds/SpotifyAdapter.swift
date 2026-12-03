@@ -71,6 +71,8 @@ public struct SpotifyAdapter: SearchAdapter {
         let uri: String
         let artists: Artists
         let playability: Playability?
+        /// Only in album answers, as text: "18298"
+        let playcount: String?
     }
 
     private struct TrackSearch: Decodable {
@@ -126,7 +128,7 @@ public struct SpotifyAdapter: SearchAdapter {
     private static func hit(_ track: Track) -> SearchHit? {
         guard track.playability?.playable != false, let id = id(track.uri, kind: "track"),
               let url = URL(string: "https://open.spotify.com/track/\(id)") else { return nil }
-        return SearchHit(artists: track.artists.names, title: track.name, url: url)
+        return SearchHit(artists: track.artists.names, title: track.name, url: url, plays: track.playcount.flatMap { Int($0) })
     }
 
     /// "spotify:track:ID" gives "ID". Spotify ids are 22 letters and digits.

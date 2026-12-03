@@ -6,11 +6,37 @@ public struct SearchHit: Codable, Hashable {
     /// The title as the service shows it, with the version.
     public var title: String
     public var url: URL
+    /// How often the track was played, or the service's own rank for it. Only tracks of
+    /// the same album and service are compared.
+    public var plays: Int?
 
-    public init(artists: [String], title: String, url: URL) {
+    public init(artists: [String], title: String, url: URL, plays: Int? = nil) {
         self.artists = artists
         self.title = title
         self.url = url
+        self.plays = plays
+    }
+}
+
+/// Which tracks of an album go to the queue.
+public enum AlbumSelection: String, CaseIterable, Codable {
+    case all
+    case mostPlayed
+    case twoMostPlayed
+
+    /// The tracks in album order. Without play counts, the first tracks of the album count.
+    public func tracks(of tracks: [SearchHit]) -> [SearchHit] {
+        let limit: Int
+        switch self {
+        case .all: return tracks
+        case .mostPlayed: limit = 1
+        case .twoMostPlayed: limit = 2
+        }
+        let chosen = tracks.indices
+            .sorted { (tracks[$0].plays ?? -1, -$0) > (tracks[$1].plays ?? -1, -$1) }
+            .prefix(limit)
+            .sorted()
+        return chosen.map { tracks[$0] }
     }
 }
 

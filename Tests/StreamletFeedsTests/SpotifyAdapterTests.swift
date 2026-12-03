@@ -40,6 +40,8 @@ final class SpotifyAdapterTests: XCTestCase {
         XCTAssertEqual(result?.album.id, "0QYXOxreBxzZZ6XduyDCtZ")
         XCTAssertEqual(result?.tracks.count, 10)
         XCTAssertEqual(result?.tracks.first?.title, "I Wanna Be Unwound")
+        XCTAssertEqual(result?.tracks.first?.plays, 18298)
+        XCTAssertEqual(AlbumSelection.twoMostPlayed.tracks(of: result?.tracks ?? []).map(\.plays), [49701, 64812])
         XCTAssertTrue(client.queries.last?.variables.contains("spotify:album:0QYXOxreBxzZZ6XduyDCtZ") == true)
     }
 
