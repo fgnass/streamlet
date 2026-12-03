@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import StreamletFeeds
 import WebKit
@@ -30,6 +31,23 @@ enum ServiceLogin {
 }
 
 extension ServiceID {
+    /// The icon that the service chooser loaded for this service, 16 points for menus
+    @MainActor var menuIcon: NSImage? {
+        if let icon = Self.menuIcons[self] { return icon }
+        guard let key = KnownService.all.first(where: { $0.name == name })?.url,
+              let cache = UserDefaults.standard.data(forKey: "CachedServiceFavicons"),
+              let icons = try? JSONDecoder().decode([String: Data].self, from: cache),
+              let data = icons[key], let image = NSImage(data: data) else { return nil }
+        let icon = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            image.draw(in: rect)
+            return true
+        }
+        Self.menuIcons[self] = icon
+        return icon
+    }
+
+    @MainActor private static var menuIcons: [ServiceID: NSImage] = [:]
+
     /// The page that opens the web player
     var homeURL: String {
         switch self {

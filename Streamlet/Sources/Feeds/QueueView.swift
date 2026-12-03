@@ -100,21 +100,22 @@ struct QueueView: View {
     @FocusState private var urlFieldFocused: Bool
 
     var body: some View {
-        ZStack {
-            Look.background.ignoresSafeArea()
-            HStack(spacing: 0) {
-                SourceSidebar(store: store, sources: sources, pane: $model.pane) {
-                    model.preview = nil
-                    urlFieldFocused = true
-                    model.hint = "Paste a link to a page with new music, then choose Save as Source."
-                }
-                .frame(width: 220)
-                Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1)
+        NavigationSplitView {
+            SourceSidebar(store: store, sources: sources, pane: $model.pane) {
+                model.preview = nil
+                urlFieldFocused = true
+                model.hint = "Paste a link to a page with new music, then choose Save as Source."
+            }
+            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 320)
+        } detail: {
+            ZStack {
+                Look.background.ignoresSafeArea()
                 VStack(spacing: 0) {
+                    // The field sits in the title bar, like the address field of a browser.
                     importBar
                         .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                        .padding(.bottom, 14)
+                        .padding(.top, 9)
+                        .padding(.bottom, 10)
                     Hairline()
                     if let preview = model.preview {
                         PreviewList(preview: preview, model: model, store: store, sources: sources) { id in
@@ -132,12 +133,13 @@ struct QueueView: View {
                         }
                     }
                 }
+                .ignoresSafeArea(.container, edges: .top)
             }
         }
         .foregroundColor(Look.text)
         .environment(\.colorScheme, .dark)
         .tint(Look.accent)
-        .frame(minWidth: 700, minHeight: 420)
+        .frame(minWidth: 760, minHeight: 420)
         .onAppear {
             urlFieldFocused = true
             store.refreshSignIns()
@@ -188,14 +190,6 @@ struct QueueView: View {
                         .disabled(model.url == nil)
                 }
             }
-            HStack(spacing: 4) {
-                Text("Import into")
-                    .font(.system(size: 12))
-                    .foregroundColor(Look.muted)
-                ServiceMenu(store: store)
-                Spacer()
-            }
-            .padding(.leading, 14)
             if let error = model.error ?? model.hint {
                 Text(error)
                     .font(.system(size: 12))
@@ -264,6 +258,7 @@ struct QueueView: View {
                     .foregroundColor(Look.danger)
             }
             HStack(spacing: 12) {
+                ServiceMenu(store: store)
                 Text(summary)
                     .font(.system(size: 12))
                     .foregroundColor(Look.muted)
@@ -273,12 +268,16 @@ struct QueueView: View {
                 if store.entries.contains(where: { $0.item.isAlbum && !store.isSent($0) }) {
                     AlbumSelectionPicker(store: store)
                 }
-                Menu("Remove") {
+                Menu {
                     Button("Remove Added Tracks") { store.removeSent() }
                         .disabled(!store.entries.contains(where: store.isSent))
                     Button("Remove All") { store.removeAll() }
+                } label: {
+                    Image(systemName: "trash")
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .help("Remove tracks from the list")
                 .fixedSize()
                 .tint(Look.muted)
                 .disabled(store.entries.isEmpty)
@@ -363,6 +362,18 @@ private struct PreviewList: View {
                         .foregroundColor(Look.muted)
                 }
                 Spacer()
+                if !sources.contains(preview.pageURL) {
+                    Button {
+                        let id = sources.add(preview.pageURL, title: preview.pageTitle, items: preview.candidates)
+                        model.cancel()
+                        showSource(id)
+                    } label: {
+                        Label("Save as Source", systemImage: "plus")
+                    }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .focusable(false)
+                    .help("Shows this page at the left. Streamlet reads it again when you open this window, and marks the new tracks.")
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -377,6 +388,7 @@ private struct PreviewList: View {
             .scrollContentBackground(.hidden)
             Hairline()
             HStack(spacing: 10) {
+                ServiceMenu(store: store)
                 if preview.candidates.contains(where: { $0.item.isAlbum }) {
                     AlbumSelectionPicker(store: store)
                 }
@@ -385,16 +397,6 @@ private struct PreviewList: View {
                     .buttonStyle(PillButtonStyle(kind: .plain))
                     .keyboardShortcut(.cancelAction)
                     .focusable(false)
-                if !sources.contains(preview.pageURL) {
-                    Button("Save as Source") {
-                        let id = sources.add(preview.pageURL, title: preview.pageTitle, items: preview.candidates)
-                        model.cancel()
-                        showSource(id)
-                    }
-                    .buttonStyle(PillButtonStyle(kind: .secondary))
-                    .focusable(false)
-                    .help("Shows this page at the left. Streamlet reads it again when you open this window, and marks the new tracks.")
-                }
                 if let service = store.service, store.canSend {
                     Button("Add to List") { model.add(to: store, send: false) }
                         .buttonStyle(PillButtonStyle(kind: .secondary))
@@ -464,18 +466,21 @@ private struct ServiceMenu: View {
     var body: some View {
         Menu {
             ForEach(services, id: \.self) { service in
-                Button {
-                    choose(service)
-                } label: {
-                    if service == store.service {
-                        Label(title(of: service), systemImage: "checkmark")
-                    } else {
+                Toggle(isOn: Binding(get: { service == store.service }, set: { _ in choose(service) })) {
+                    Label {
                         Text(title(of: service))
+                    } icon: {
+                        if let icon = service.menuIcon { Image(nsImage: icon) }
                     }
                 }
             }
         } label: {
-            Text(store.service?.name ?? "Choose a Service")
+            Label {
+                Text(store.service?.name ?? "Choose a Service")
+            } icon: {
+                if let icon = store.service?.menuIcon { Image(nsImage: icon) }
+            }
+            .labelStyle(.titleAndIcon)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -751,35 +756,25 @@ private struct SourceSidebar: View {
     let addSource: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                SidebarRow(title: "List", isSelected: pane == .list, action: { pane = .list }) {
-                    SymbolIcon(name: "music.note.list")
-                } trailing: {
-                    Count(value: store.entries.filter { !store.isSent($0) }.count, isNew: false)
+        List(selection: Binding<QueuePane?>(get: { pane }, set: { if let value = $0 { pane = value } })) {
+            Section {
+                row("List", count: store.entries.filter { !store.isSent($0) }.count, isNew: false) {
+                    Image(systemName: "music.note.list")
                 }
-                SidebarRow(title: "All New", isSelected: pane == .allNew, action: { pane = .allNew }) {
-                    SymbolIcon(name: "sparkles")
-                } trailing: {
-                    if sources.loadingID != nil { ProgressView().controlSize(.mini) }
-                    else { Count(value: sources.newCount, isNew: true) }
+                .tag(QueuePane.list)
+                row("All New", count: sources.newCount, isNew: true, isLoading: sources.loadingID != nil) {
+                    Image(systemName: "sparkles")
                 }
+                .tag(QueuePane.allNew)
+            }
 
-                SidebarHeading(title: "Sources")
+            Section("Sources") {
                 ForEach(sources.sources) { source in
-                    SidebarRow(title: source.title ?? source.url.host ?? "", isSelected: pane == .source(source.id),
-                               action: { pane = .source(source.id) }) {
-                        SiteIcon(image: sources.icon(for: source.url))
-                    } trailing: {
-                        if sources.loadingID == source.id {
-                            ProgressView().controlSize(.mini)
-                        } else if let error = sources.errors[source.id] {
-                            Image(systemName: "exclamationmark.triangle").font(.system(size: 10)).foregroundColor(Look.muted)
-                                .help(error)
-                        } else {
-                            Count(value: source.newItems.count, isNew: true)
-                        }
+                    row(source.title ?? source.url.host ?? "", count: source.newItems.count, isNew: true,
+                        isLoading: sources.loadingID == source.id, error: sources.errors[source.id]) {
+                        SiteIcon(image: sources.icon(for: source.url)).frame(width: 16, height: 16)
                     }
+                    .tag(QueuePane.source(source.id))
                     .contextMenu {
                         Button("Read Again") { sources.refresh(source.id) }
                         Button("Open Page") { NSWorkspace.shared.open(source.url) }
@@ -790,44 +785,60 @@ private struct SourceSidebar: View {
                         }
                     }
                 }
-                if sources.sources.isEmpty {
-                    Text("Pages that you read for new music. Streamlet reads them again when you open this window.")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(Look.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                Button(action: addSource) {
+                    Label("Add Source", systemImage: "plus")
                 }
-                SidebarRow(title: "Add Source", isSelected: false, action: addSource) {
-                    SymbolIcon(name: "plus")
-                } trailing: { EmptyView() }
-
-                pageSection("Imported Before", pages: importedPages)
-                if sources.sources.isEmpty {
-                    pageSection("Suggestions", pages: suggestions)
-                }
+                .buttonStyle(.plain)
+                .foregroundColor(Look.muted)
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
+
+            pageSection("Imported Before", pages: importedPages)
+            if sources.sources.isEmpty {
+                pageSection("Suggestions", pages: suggestions)
+            }
         }
-        .background(Color.black.opacity(0.18))
+        .listStyle(.sidebar)
+    }
+
+    private func row<Icon: View>(_ title: String, count: Int, isNew: Bool, isLoading: Bool = false, error: String? = nil,
+                                 @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 6) {
+            Label { Text(title).lineLimit(1) } icon: { icon() }
+            Spacer(minLength: 4)
+            if isLoading {
+                ProgressView().controlSize(.mini)
+            } else if let error {
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 10)).foregroundColor(Look.muted).help(error)
+            } else {
+                Count(value: count, isNew: isNew)
+            }
+        }
     }
 
     @ViewBuilder
     private func pageSection(_ title: String, pages: [(title: String, url: URL)]) -> some View {
         if !pages.isEmpty {
-            SidebarHeading(title: title)
-            ForEach(pages, id: \.url) { page in
-                SidebarRow(title: page.title, isSelected: false, muted: true, action: {
-                    pane = .source(sources.add(page.url, title: page.title))
-                }) {
-                    SiteIcon(image: sources.icon(for: page.url))
-                        .onAppear { sources.loadIcon(for: page.url) }
-                } trailing: {
-                    Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundColor(Look.muted)
+            Section(title) {
+                ForEach(pages, id: \.url) { page in
+                    Button {
+                        pane = .source(sources.add(page.url, title: page.title))
+                    } label: {
+                        HStack(spacing: 6) {
+                            Label {
+                                Text(page.title).lineLimit(1)
+                            } icon: {
+                                SiteIcon(image: sources.icon(for: page.url)).frame(width: 16, height: 16)
+                                    .onAppear { sources.loadIcon(for: page.url) }
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(Look.muted)
+                    .help("Save \(page.url.host ?? "this page") as a source")
                 }
-                .help("Save \(page.url.host ?? "this page") as a source")
             }
         }
     }
@@ -849,61 +860,6 @@ private struct SourceSidebar: View {
         SourceSuggestion.all.filter { suggestion in
             !importedPages.contains { Source.samePage($0.url, suggestion.url) }
         }
-    }
-}
-
-private struct SidebarHeading: View {
-    let title: String
-
-    var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(0.6)
-            .foregroundColor(Look.muted.opacity(0.8))
-            .padding(.horizontal, 10)
-            .padding(.top, 16)
-            .padding(.bottom, 4)
-    }
-}
-
-private struct SidebarRow<Icon: View, Trailing: View>: View {
-    let title: String
-    let isSelected: Bool
-    var muted = false
-    let action: () -> Void
-    @ViewBuilder let icon: () -> Icon
-    @ViewBuilder let trailing: () -> Trailing
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                icon().frame(width: 18, height: 18)
-                Text(title)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                    .foregroundColor(muted && !isHovered ? Look.muted : Look.text)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                trailing()
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 6)
-                .fill(isSelected ? Color.white.opacity(0.10) : (isHovered ? Look.hover : .clear)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-    }
-}
-
-private struct SymbolIcon: View {
-    let name: String
-
-    var body: some View {
-        Image(systemName: name)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundColor(Look.muted)
     }
 }
 
@@ -1094,6 +1050,7 @@ private struct SourceItemsView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
+            ServiceMenu(store: store)
             if allRows.contains(where: { $0.candidate.item.isAlbum }) {
                 AlbumSelectionPicker(store: store)
             }

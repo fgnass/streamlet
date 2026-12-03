@@ -304,7 +304,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         if queueWindow == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 780, height: 600),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
@@ -313,6 +313,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             // Dark like the player: the title bar takes the color of the window.
             window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
             window.backgroundColor = Theme.panelNS
             window.contentView = NSHostingView(rootView: QueueView(store: FeedStore.shared, model: importModel, sources: SourceStore.shared))
             window.setFrameAutosaveName("StreamletTrackQueue")
