@@ -303,14 +303,15 @@ private struct OutsideOf<S: Shape>: Shape {
 
 /// Frosted glass: a light gradient fill, a thin edge, a highlight on the top edge and
 /// a shadow below.
-private struct GlassModifier: ViewModifier {
-    let cornerRadius: CGFloat
+private struct GlassModifier<S: InsettableShape>: ViewModifier {
+    let shape: S
+    /// How far the highlight reaches down from the top edge, in points
+    let highlightDepth: CGFloat
     var highlighted = false
     var edge: Color? = nil
     var shadow = Color.black.opacity(0.9)
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let lift: Double = highlighted ? 0.05 : 0
         content
             .background(
@@ -327,24 +328,60 @@ private struct GlassModifier: ViewModifier {
                 shape.strokeBorder(edge ?? Color.white.opacity(highlighted ? 0.12 : 0.07), lineWidth: 1)
             )
             .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.white.opacity(highlighted ? 0.28 : 0.18), location: 0),
-                            .init(color: Color.white.opacity(0), location: min(0.25, 8 / max(cornerRadius * 4, 1))),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
+                GeometryReader { geo in
+                    shape.strokeBorder(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.white.opacity(highlighted ? 0.28 : 0.18), location: 0),
+                                .init(color: Color.white.opacity(0), location: min(0.25, highlightDepth / max(geo.size.height, 1))),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                }
             )
     }
 }
 
 private extension View {
     func glass(cornerRadius: CGFloat, highlighted: Bool = false, edge: Color? = nil, shadow: Color = Color.black.opacity(0.9)) -> some View {
-        modifier(GlassModifier(cornerRadius: cornerRadius, highlighted: highlighted, edge: edge, shadow: shadow))
+        modifier(GlassModifier(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                               highlightDepth: min(cornerRadius, 12), highlighted: highlighted, edge: edge, shadow: shadow))
+    }
+
+    func glass<S: InsettableShape>(_ shape: S, highlighted: Bool = false, shadow: Color = Color.black.opacity(0.9)) -> some View {
+        modifier(GlassModifier(shape: shape, highlightDepth: 14, highlighted: highlighted, shadow: shadow))
+    }
+}
+
+/// A superellipse, the shape of app icons: the sides curve into the corners without a
+/// visible start of the corner. `n` = 2 is an ellipse; higher values are squarer.
+struct Squircle: InsettableShape {
+    var n: CGFloat = 5
+    var insetAmount: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        guard r.width > 0, r.height > 0 else { return Path() }
+        let a = r.width / 2, b = r.height / 2
+        var path = Path()
+        let steps = 160
+        for i in 0...steps {
+            let t = CGFloat(i) / CGFloat(steps) * 2 * .pi
+            let c = cos(t), s = sin(t)
+            let x = a * copysign(pow(abs(c), 2 / n), c)
+            let y = b * copysign(pow(abs(s), 2 / n), s)
+            let point = CGPoint(x: r.midX + x, y: r.midY + y)
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    func inset(by amount: CGFloat) -> Squircle {
+        Squircle(n: n, insetAmount: insetAmount + amount)
     }
 }
 
@@ -422,16 +459,16 @@ struct ServiceSuggestionTile: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: Self.iconSize, height: Self.iconSize)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(Squircle())
                 .transition(.opacity)
         } else if suggestion.isLoadingFavicon {
             ShimmerPlaceholder()
                 .frame(width: Self.iconSize, height: Self.iconSize)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(Squircle())
         } else {
             // Fetch finished without a usable icon: fall back to the initial.
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                Squircle()
                     .fill(Color.white.opacity(0.12))
                 Text(String(suggestion.name.prefix(1)))
                     .font(.system(size: 20, weight: .semibold))
@@ -479,10 +516,10 @@ private struct TileButtonStyle: ButtonStyle {
                 .foregroundColor(Chooser.text)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 10)
-                .frame(width: 124, height: 112)
-                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .frame(width: 118, height: 118)
+                .contentShape(Squircle())
                 .glass(
-                    cornerRadius: 16,
+                    Squircle(),
                     highlighted: isHovered,
                     shadow: isHovered ? Chooser.orangeStrong.opacity(0.55) : Color.black.opacity(0.9)
                 )
@@ -536,6 +573,8 @@ private struct IconGradientButtonStyle: ButtonStyle {
         GradientButton(configuration: configuration)
     }
 
+    /// Satin like the shape in the app icon: the gradient of the icon, a soft light from
+    /// the upper right and a soft shade at the bottom. No gloss line and no bevel.
     private struct GradientButton: View {
         let configuration: ButtonStyleConfiguration
         @State private var isHovered = false
@@ -546,67 +585,41 @@ private struct IconGradientButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(.white)
-                .shadow(color: Color(red: 0.27, green: 0.03, blue: 0.08).opacity(0.55), radius: 0.5, x: 0, y: 1)
                 .padding(.horizontal, 22)
                 .frame(height: 44)
                 .background(
                     ZStack {
                         OuterShadow(
                             shape: shape,
-                            color: Chooser.buttonShadow.opacity(pressed ? 0.6 : 0.75),
-                            blur: pressed ? 5 : 11,
-                            y: pressed ? 4 : 12,
-                            inset: pressed ? 6 : 10
+                            color: Chooser.buttonShadow.opacity(pressed ? 0.3 : (isHovered ? 0.5 : 0.4)),
+                            blur: 14,
+                            y: pressed ? 4 : 8,
+                            inset: 8
                         )
-                        shape.fill(Color.black.opacity(0.6))
-                            .offset(y: 1)
-                            .blur(radius: 0.5)
                         shape.fill(LinearGradient(
                             stops: Chooser.buttonGradient,
                             startPoint: .bottomLeading,
                             endPoint: .topTrailing
                         ))
-                        shape.fill(LinearGradient(
-                            stops: [
-                                .init(color: Color.white.opacity(0.26), location: 0),
-                                .init(color: Color.white.opacity(0), location: 0.46),
-                                .init(color: Color.black.opacity(0.16), location: 1),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
+                        // The light falls in from the upper right, wide and soft.
+                        // It is warm, like the peach light on the icon's shape.
+                        shape.fill(RadialGradient(
+                            colors: [Color(red: 1.0, green: 0.78, blue: 0.52).opacity(0.38), Color(red: 1.0, green: 0.6, blue: 0.3).opacity(0)],
+                            center: UnitPoint(x: 0.85, y: -0.15),
+                            startRadius: 0,
+                            endRadius: 80
                         ))
-                        if pressed {
-                            // Inner shadow at the top while the button is pressed in.
-                            shape.fill(LinearGradient(
-                                colors: [Color.black.opacity(0.30), Color.black.opacity(0)],
-                                startPoint: .top,
-                                endPoint: UnitPoint(x: 0.5, y: 0.25)
-                            ))
-                        }
-                        shape.strokeBorder(
-                            LinearGradient(
-                                stops: pressed
-                                    ? [
-                                        .init(color: Color.black.opacity(0.35), location: 0),
-                                        .init(color: Color.black.opacity(0), location: 0.15),
-                                        .init(color: Color.white.opacity(0), location: 0.85),
-                                        .init(color: Color.white.opacity(0.12), location: 1),
-                                    ]
-                                    : [
-                                        .init(color: Color.white.opacity(0.50), location: 0),
-                                        .init(color: Color.white.opacity(0), location: 0.15),
-                                        .init(color: Color.black.opacity(0), location: 0.85),
-                                        .init(color: Color.black.opacity(0.35), location: 1),
-                                    ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1
-                        )
+                        // The form turns away from the light at the bottom left.
+                        shape.fill(LinearGradient(
+                            colors: [Color(red: 0.35, green: 0.02, blue: 0.16).opacity(0), Color(red: 0.35, green: 0.02, blue: 0.16).opacity(0.35)],
+                            startPoint: UnitPoint(x: 0.6, y: 0.2),
+                            endPoint: .bottomLeading
+                        ))
+                        shape.strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
                     }
-                    .brightness(pressed ? -0.03 : (isHovered ? 0.05 : 0))
+                    .brightness(pressed ? -0.04 : (isHovered ? 0.04 : 0))
                 )
-                .offset(y: pressed ? 1 : 0)
+                .scaleEffect(pressed ? 0.98 : 1)
                 .contentShape(shape)
                 .animation(.easeOut(duration: 0.15), value: pressed)
                 .animation(.easeOut(duration: 0.15), value: isHovered)
