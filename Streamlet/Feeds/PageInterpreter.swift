@@ -17,7 +17,24 @@ public enum PageInterpreter {
         if let tracks = data.spotifyTracks {
             return tracks.compactMap(spotifyTrack)
         }
+        if let tracks = data.ntsTracks {
+            return tracks.compactMap(ntsTrack)
+        }
         return []
+    }
+
+    // MARK: NTS
+
+    static func ntsTrack(_ track: NTSTrack) -> Candidate? {
+        let artist = Normalizer.clean(track.artist), title = Normalizer.clean(track.title)
+        guard !artist.isEmpty, !title.isEmpty else { return nil }
+        var links: [ServiceLink] = []
+        if let id = track.deezerID, !id.isEmpty, id.count <= 20, id.allSatisfy(\.isNumber),
+           let url = URL(string: "https://www.deezer.com/track/\(id)") {
+            links.append(ServiceLink(service: .deezer, url: url))
+        }
+        let offset = track.offset.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        return Candidate(item: .track([TracklistParser.track(artist: artist, title: title)]), knownLinks: links, offset: offset)
     }
 
     // MARK: byte.fm

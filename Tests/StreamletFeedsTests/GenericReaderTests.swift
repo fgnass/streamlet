@@ -47,6 +47,25 @@ final class GenericReaderTests: XCTestCase {
         XCTAssertEqual(numbered.count, 2)
     }
 
+    func testCardsBetweenOtherText() {
+        var lines: [String] = []
+        for (artist, title) in [("Chalk", "Asking"), ("Bantu Spaceship", "Bantu Cakes"), ("Championne", "Bilboquet"), ("mega cat", "Rat Fight")] {
+            lines += ["\(artist) - \(title)", "3/29/2024", "Listen Now", "Today's Song of the Day is \"\(title)\" by \(artist), from the 2024 album on a label."]
+        }
+        let items = GenericReader.items(from: GenericPage(parts: [.init(lines: lines)]))
+        let names = items.flatMap { item -> [String] in
+            guard case .candidates(let list) = item else { return [] }
+            return list.compactMap { $0.readings.first?.displayName }
+        }
+        XCTAssertEqual(names, ["Chalk – Asking", "Bantu Spaceship – Bantu Cakes", "Championne – Bilboquet", "mega cat – Rat Fight"])
+        // Lines at irregular distances are no cards.
+        let scattered = ["Chalk - Asking", "x", "Bantu Spaceship - Bantu Cakes", "x", "x", "x", "x", "x", "x", "Championne - Bilboquet",
+                         "mega cat - Rat Fight", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "Four Tet - Loved"]
+        XCTAssertTrue(GenericReader.items(from: GenericPage(parts: [.init(lines: scattered)])).isEmpty)
+        // Fewer than four are no list.
+        XCTAssertTrue(GenericReader.items(from: GenericPage(parts: [.init(lines: Array(lines.prefix(12)))])).isEmpty)
+    }
+
     func testProseIsNoList() {
         let page = GenericPage(parts: [.init(lines: [
             "The album – his fourth – came out in May.",
@@ -73,6 +92,12 @@ final class GenericReaderTests: XCTestCase {
     func testFewQuotedTitlesAreNoList() {
         let page = GenericPage(parts: [.init(lines: ["“One Stop”", "Aldous Harding", "Some text."])])
         XCTAssertTrue(GenericReader.items(from: page).isEmpty)
+    }
+
+    func testHeadingAndYear() {
+        let line = GenericReader.trackLine("Records Revisited: Joanna Newsom – Ys (2006)")?.line
+        XCTAssertEqual(line?.left, "Joanna Newsom")
+        XCTAssertEqual(line?.right, "Ys")
     }
 
     func testDatesAndScoresAreNoTracks() {

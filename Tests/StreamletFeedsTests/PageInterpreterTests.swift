@@ -75,4 +75,18 @@ final class PageInterpreterTests: XCTestCase {
         XCTAssertEqual(tracks[2].readings.first?.version, "A-Trak Remix")
         XCTAssertEqual(tracks[0].knownLinks, [ServiceLink(service: .spotify, url: URL(string: "https://open.spotify.com/track/5H7NVUGfw8fstj1LWJ0wXo")!)])
     }
+
+    func testNTSTracks() {
+        let data = PageData(ntsTracks: [
+            NTSTrack(artist: "Daphne, Danny Tenaglia", title: "When You Love Someone (Danny Tenaglia Never Do Dub Mix)", offset: 125, deezerID: "3135556"),
+            NTSTrack(artist: "", title: "Unknown")
+        ])
+        let candidates = PageInterpreter.candidates(from: data, pageURL: URL(string: "https://www.nts.live/shows/a/episodes/b")!)
+        XCTAssertEqual(candidates.count, 1)
+        XCTAssertEqual(candidates.first?.readings.first?.artists, ["Daphne", "Danny Tenaglia"])
+        XCTAssertEqual(candidates.first?.readings.first?.title, "When You Love Someone")
+        XCTAssertEqual(candidates.first?.readings.first?.version, "Danny Tenaglia Never Do Dub Mix")
+        XCTAssertEqual(candidates.first?.offset, 125)
+        XCTAssertEqual(candidates.first?.knownLinks.first?.url, URL(string: "https://www.deezer.com/track/3135556"))
+    }
 }

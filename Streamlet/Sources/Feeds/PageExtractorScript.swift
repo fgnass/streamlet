@@ -101,18 +101,28 @@ enum PageExtractorScript {
         // Any other page: its JSON-LD, and its content in reading order as lines of text
         // and links to players. The page gets a second after loading to build its content.
         generic: function() {
-            if (document.readyState !== 'complete') return null;
-            window.__streamletReadyAt = window.__streamletReadyAt || Date.now();
-            if (Date.now() - window.__streamletReadyAt < 1000) return null;
+            // Some pages never finish loading (live streams, endless requests): then the
+            // content counts after a few seconds.
+            if (document.readyState === 'loading') return null;
+            const now = Date.now();
+            window.__streamletSeenAt = window.__streamletSeenAt || now;
+            if (document.readyState === 'complete') window.__streamletReadyAt = window.__streamletReadyAt || now;
+            const ready = window.__streamletReadyAt ? now - window.__streamletReadyAt >= 1000 : now - window.__streamletSeenAt >= 4000;
+            if (!ready) return null;
 
             const structured = Array.from(document.querySelectorAll('script[type="application/ld+json"]'))
                 .map(function(s) { return s.textContent || ''; })
                 .filter(function(t) { return t.length < 1000000; }).slice(0, 20);
 
             // Blog posts are articles. Without them, the main part or the whole page counts.
+            // Some pages have several main elements: then the whole page.
             const articles = Array.from(document.querySelectorAll('article'));
             const outer = articles.filter(function(a) { return !articles.some(function(o) { return o !== a && o.contains(a); }); });
-            const roots = outer.length ? outer : [document.querySelector('main') || document.body];
+            const mains = document.querySelectorAll('main');
+            const page = mains.length === 1 ? mains[0] : document.body;
+            // Articles count when they hold most of the text, not when they are small cards.
+            const articleText = outer.reduce(function(sum, a) { return sum + text(a).length; }, 0);
+            const roots = outer.length && articleText >= 0.5 * text(page).length ? outer : [page];
 
             const skip = /^(NAV|HEADER|FOOTER|ASIDE|SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|FORM|BUTTON|SELECT|TEXTAREA|DIALOG)$/;
             const blocks = /^(ADDRESS|ARTICLE|BLOCKQUOTE|DD|DETAILS|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|H1|H2|H3|H4|H5|H6|HR|LI|MAIN|OL|P|PRE|SECTION|SUMMARY|TABLE|TBODY|THEAD|TFOOT|TR|TD|TH|UL|IFRAME|CENTER)$/;
@@ -187,6 +197,27 @@ enum PageExtractorScript {
             }
             roots.forEach(function(root) { walk(root, 0); });
             return { generic: { structured: structured, parts: parts } };
+        },
+
+        // An NTS episode: the track list from NTS's own API, on the same site
+        ntsEpisode: async function() {
+            const match = location.pathname.match(/^\/shows\/([\w-]+)\/episodes\/([\w-]+)/);
+            if (!match) return null;
+            const response = await fetch('/api/v2/shows/' + match[1] + '/episodes/' + match[2] + '/tracklist', { credentials: 'omit' });
+            if (!response.ok) return null;
+            const answer = await response.json();
+            const results = (answer && answer.results) || [];
+            if (!results.length) return null;
+            return {
+                ntsTracks: results.slice(0, 500).map(function(t) {
+                    const offset = Number(t.offset != null ? t.offset : t.offset_estimate);
+                    return {
+                        artist: String(t.artist || ''), title: String(t.title || ''),
+                        offset: isFinite(offset) && t.offset != null ? offset : null,
+                        deezerID: t.deezer_track_id != null ? String(t.deezer_track_id) : null
+                    };
+                })
+            };
         },
 
         // The embed page of a Spotify playlist or album has the track list as JSON

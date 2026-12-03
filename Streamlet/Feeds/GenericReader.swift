@@ -107,22 +107,29 @@ public enum GenericReader {
         let quotedCount = tokens.filter { if case .quoted = $0 { return true } else { return false } }.count
         let useQuoted = quotedCount >= 3
 
-        var items: [GenericItem] = []
+        // Lines that stand alone, between other text, count when the page has a few:
+        // cards of a list ("Artist – Title", a date, a teaser).
+        enum Built { case item(GenericItem), lone([TracklistParser.Line], positions: [Int]) }
+        var built: [Built] = []
         var run: [TracklistParser.Line] = []
+        var runStart = 0
         var runIsMarked = false
         func flush() {
             // Three lines in a row make a list. Numbers or time stamps make two enough.
             if run.count >= 3 || (runIsMarked && run.count >= 2) {
-                items.append(.candidates(TracklistParser.candidates(for: run)))
+                built.append(.item(.candidates(TracklistParser.candidates(for: run))))
+            } else if !run.isEmpty {
+                built.append(.lone(run, positions: Array(runStart..<runStart + run.count)))
             }
             run = []
             runIsMarked = false
         }
-        for token in tokens {
+        for (position, token) in tokens.enumerated() {
+            if run.isEmpty { runStart = position }
             switch token {
             case .quoted(let track, _) where useQuoted:
                 flush()
-                items.append(.candidates([Candidate(item: .track([track]))]))
+                built.append(.item(.candidates([Candidate(item: .track([track]))])))
             case .quoted(_, let fallback?):
                 run.append(fallback.line)
                 runIsMarked = runIsMarked || fallback.isMarked
@@ -133,13 +140,26 @@ public enum GenericReader {
                 flush()
             case .embed(let embed, let title):
                 flush()
-                items.append(.embed(embed, title: title))
+                built.append(.item(.embed(embed, title: title)))
             }
         }
         flush()
-        return items
+        let lone = built.flatMap { piece -> [TracklistParser.Line] in if case .lone(let lines, _) = piece { return lines } else { return [] } }
+        let positions = built.flatMap { piece -> [Int] in if case .lone(_, let p) = piece { return p } else { return [] } }
+        let useLone = lone.count >= 4 && isRegular(positions)
+        // All the cards of a page put the artist on the same side.
+        let loneOrder = TracklistParser.order(of: lone)
+        return built.compactMap { piece -> GenericItem? in
+            switch piece {
+            case .item(let item): return item
+            case .lone(let lines, _):
+                guard useLone else { return nil }
+                return .candidates(lines.map { Candidate(item: .track(TracklistParser.readings(of: $0, order: loneOrder)), offset: $0.offset) })
+            }
+        }
     }
 
+    private static let year = Pattern(#"\s*\((?:19|20)\d{2}\)$"#)
     /// Footnote marks like "[310]" (Wikipedia)
     private static let footnote = Pattern(#"\[\d{1,4}\]"#)
     /// "“Title”" alone in a line
@@ -147,7 +167,7 @@ public enum GenericReader {
     /// "Artist: “Title”", "Artist – “Title”", "Artist, “Title” (Remix)"
     private static let artistAndQuote = Pattern(#"^([^“"‘„«:]{1,80}?)\s*(?::|,|\s[-–—])\s*[“"‘„«](.+?)[”"’“»]\s*([(\[][^()\[\]]*[)\]])?$"#)
     /// "21 May 1997", "May 1997", "10/10", "100/100"
-    private static let dateOrScore = Pattern(#"\b\d{1,2}\.? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2},? \d{4}\b|^\d+(?:\.\d+)?\s*/\s*\d+$"#)
+    private static let dateOrScore = Pattern(#"\b\d{1,2}\.? (?:jan|feb|mar|mär|apr|may|mai|jun|jul|aug|sep|oct|okt|nov|dec|dez)[a-z]*\.? \d{4}\b|\b(?:jan|feb|mar|mär|apr|may|mai|jun|jul|aug|sep|oct|okt|nov|dec|dez)[a-z]* \d{1,2},? \d{4}\b|^\d+(?:\.\d+)?\s*/\s*\d+$"#)
 
     static func quotedTitle(_ line: String) -> String? {
         guard line.count <= 120, let m = wholeQuote.firstMatch(in: line), let title = m[1] else { return nil }
@@ -169,6 +189,15 @@ public enum GenericReader {
     }
 
     private static let sentenceEnd = Pattern(#"\p{Ll}{2,}[.:]$"#)
+
+    /// Cards of a list repeat: their lines come at nearly the same distance from each other.
+    static func isRegular(_ positions: [Int]) -> Bool {
+        let gaps = zip(positions.dropFirst(), positions).map { $0 - $1 }.sorted()
+        guard !gaps.isEmpty else { return false }
+        let median = gaps[gaps.count / 2]
+        let close = gaps.filter { abs($0 - median) <= 1 }.count
+        return Double(close) >= 0.7 * Double(gaps.count)
+    }
 
     /// Pages often show a song twice, for example as a video and as a Spotify player.
     /// The first one stays and gets the links of the others.
@@ -202,7 +231,11 @@ public enum GenericReader {
     static func trackLine(_ raw: String) -> (line: TracklistParser.Line, isMarked: Bool)? {
         guard let marked = TracklistParser.markedLine(raw), marked.body.count <= 150 else { return nil }
         let parts = TracklistParser.parts(of: marked.body)
-        guard parts.count == 1, let (left, right) = parts.first else { return nil }
+        guard parts.count == 1, var (left, right) = parts.first else { return nil }
+        // "Records Revisited: Artist – Title (2006)": a heading before the artist, a year after the title
+        if let colon = left.range(of: ": ", options: .backwards) { left = String(left[colon.upperBound...]) }
+        right = year.replacing(in: right, with: "")
+        guard !left.isEmpty, !right.isEmpty else { return nil }
         for side in [left, right] {
             guard side.count <= 80, side.split(separator: " ").count <= 12, !dateOrScore.matches(side) else { return nil }
         }

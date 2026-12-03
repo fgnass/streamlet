@@ -6,6 +6,8 @@ public enum PageExtractor: String, Codable {
     case bytefmPlaylist
     case youtube
     case spotifyEmbed
+    /// An episode of an NTS show: its track list from NTS's API
+    case ntsEpisode
     /// Any other page: structured data, embedded players and track lists in the text
     case generic
 }
@@ -30,6 +32,15 @@ public struct PageRoute: Equatable {
             }
             if path.hasPrefix("/sendungen/") {
                 return PageRoute(loadURL: url, extractor: .bytefmPlaylist)
+            }
+        }
+
+        if isHost("nts.live") {
+            // "/shows/<show>/episodes/<episode>"
+            let parts = url.pathComponents.filter { $0 != "/" }
+            if parts.count >= 4, parts[0] == "shows", parts[2] == "episodes", isID(parts[1]), isID(parts[3]) {
+                return PageRoute(loadURL: URL(string: "https://www.nts.live/shows/\(parts[1])/episodes/\(parts[3])")!,
+                                 extractor: .ntsEpisode)
             }
         }
 

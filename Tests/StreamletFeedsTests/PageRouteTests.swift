@@ -33,6 +33,13 @@ final class PageRouteTests: XCTestCase {
         XCTAssertEqual(route("https://open.spotify.com/artist/184mGxeseZkY2w05Nr4Tui")?.extractor, .generic)
     }
 
+    func testNTS() {
+        let episode = URL(string: "https://www.nts.live/shows/bahamian-moor/episodes/bahamian-moor-28th-may-2022")!
+        XCTAssertEqual(route("https://nts.live/shows/bahamian-moor/episodes/bahamian-moor-28th-may-2022?x=1"),
+                       PageRoute(loadURL: episode, extractor: .ntsEpisode))
+        XCTAssertEqual(route("https://www.nts.live/shows/bahamian-moor")?.extractor, .generic)
+    }
+
     func testOtherPages() {
         let url = URL(string: "https://sayitwithgarageflowers.com/")!
         XCTAssertEqual(PageRoute.route(for: url), PageRoute(loadURL: url, extractor: .generic))

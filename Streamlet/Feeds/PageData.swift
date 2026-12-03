@@ -8,9 +8,12 @@ public struct PageData: Codable, Equatable {
     public var youtube: YouTubeVideo?
     public var spotifyTracks: [SpotifyTrack]?
     public var generic: GenericPage?
+    public var ntsTracks: [NTSTrack]?
 
     public init(bytefmPosts: [ByteFMPost]? = nil, bytefmPlaylist: [ByteFMPlaylistRow]? = nil,
-                youtube: YouTubeVideo? = nil, spotifyTracks: [SpotifyTrack]? = nil, generic: GenericPage? = nil) {
+                youtube: YouTubeVideo? = nil, spotifyTracks: [SpotifyTrack]? = nil, generic: GenericPage? = nil,
+                ntsTracks: [NTSTrack]? = nil) {
+        self.ntsTracks = ntsTracks
         self.bytefmPosts = bytefmPosts
         self.bytefmPlaylist = bytefmPlaylist
         self.youtube = youtube
@@ -91,5 +94,22 @@ public struct GenericPage: Codable, Equatable {
     public init(structured: [String] = [], parts: [Part] = []) {
         self.structured = structured
         self.parts = parts
+    }
+}
+
+/// A track of an NTS episode.
+public struct NTSTrack: Codable, Equatable {
+    /// "Daphne, Danny Tenaglia"
+    public var artist: String
+    public var title: String
+    /// Seconds from the start of the episode, when NTS knows it.
+    public var offset: Double?
+    public var deezerID: String?
+
+    public init(artist: String, title: String, offset: Double? = nil, deezerID: String? = nil) {
+        self.artist = artist
+        self.title = title
+        self.offset = offset
+        self.deezerID = deezerID
     }
 }
