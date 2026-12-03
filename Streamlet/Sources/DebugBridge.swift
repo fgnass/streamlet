@@ -233,8 +233,6 @@ final class DebugBridge {
         let link = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if link == "pane:allNew" {
             app.importModel.pane = .allNew
-        } else if link == "pane:list" {
-            app.importModel.pane = .list
         } else if !link.isEmpty {
             app.importModel.urlText = link
             app.importModel.load()
