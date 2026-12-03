@@ -20,6 +20,7 @@ import WebKit
 ///   POST /click?x=<x>&y=<y>     a real mouse click, in points from the top left of the page
 ///   POST /import?send=1         body: URL of a page. Reads its tracks into the list (send: and the service queue)
 ///   POST /send                  body: part of an entry name. Sends the matching entries to the service queue
+///   POST /service               body: URL of a service. Opens it in the web player
 ///   GET  /feeds                 the list of imported tracks and their state
 @MainActor
 final class DebugBridge {
@@ -160,6 +161,7 @@ final class DebugBridge {
         case ("POST", "/click"): return click(request.query)
         case ("POST", "/import"): return await importTracks(String(decoding: request.body, as: UTF8.self), send: request.query["send"] == "1")
         case ("GET", "/feeds"): return feeds()
+        case ("POST", "/service"): return openService(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/send"): return sendEntries(String(decoding: request.body, as: UTF8.self))
         default: return .error("unknown request", status: 404)
         }
@@ -183,6 +185,13 @@ final class DebugBridge {
         let ids = Set(store.entries.filter { $0.item.displayName.localizedCaseInsensitiveContains(text) }.map(\.id))
         store.send(ids)
         return .json(["matched": ids.count])
+    }
+
+    private func openService(_ text: String) -> Response {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "https",
+              let player = app?.playerState else { return .error("need an https URL") }
+        player.connectToService(url: url.absoluteString)
+        return .json(["ok": true])
     }
 
     private func feeds() -> Response {
