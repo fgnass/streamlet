@@ -6,6 +6,8 @@ public enum PageExtractor: String, Codable {
     case bytefmPlaylist
     case youtube
     case spotifyEmbed
+    /// Any other page: structured data, embedded players and track lists in the text
+    case generic
 }
 
 /// How Streamlet reads tracks from a URL: the page to load and the extractor for it.
@@ -13,7 +15,7 @@ public struct PageRoute: Equatable {
     public var loadURL: URL
     public var extractor: PageExtractor
 
-    /// The route for a URL that the user gives, or nil for a page that Streamlet cannot read.
+    /// The route for a URL that the user gives, or nil for a URL that is not a web page.
     public static func route(for url: URL) -> PageRoute? {
         guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = url.host?.lowercased()
@@ -29,7 +31,6 @@ public struct PageRoute: Equatable {
             if path.hasPrefix("/sendungen/") {
                 return PageRoute(loadURL: url, extractor: .bytefmPlaylist)
             }
-            return nil
         }
 
         if let id = youTubeVideoID(url), host != "music.youtube.com" {
@@ -44,7 +45,7 @@ public struct PageRoute: Equatable {
                                  extractor: .spotifyEmbed)
             }
         }
-        return nil
+        return PageRoute(loadURL: url, extractor: .generic)
     }
 
     /// The video id of a YouTube link: watch?v=, youtu.be/, /live/ or /shorts/.

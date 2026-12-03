@@ -10,7 +10,7 @@ final class PageRouteTests: XCTestCase {
         XCTAssertEqual(route("https://www.byte.fm/blog/tracks-des-tages/")?.extractor, .bytefmPosts)
         XCTAssertEqual(route("https://www.byte.fm/blog/alben-der-woche/page/2/")?.extractor, .bytefmPosts)
         XCTAssertEqual(route("https://www.byte.fm/sendungen/bytefm-charts/2026-06-30/09/2026-woche-26/")?.extractor, .bytefmPlaylist)
-        XCTAssertNil(route("https://www.byte.fm/"))
+        XCTAssertEqual(route("https://www.byte.fm/")?.extractor, .generic)
     }
 
     func testYouTube() {
@@ -19,9 +19,9 @@ final class PageRouteTests: XCTestCase {
         XCTAssertEqual(route("https://youtu.be/EPMql3dljqU?t=12")?.loadURL, expected)
         XCTAssertEqual(route("https://m.youtube.com/watch?v=EPMql3dljqU")?.loadURL, expected)
         XCTAssertEqual(route("https://www.youtube.com/live/EPMql3dljqU")?.loadURL, expected)
-        // YouTube Music is a service, not a source
-        XCTAssertNil(route("https://music.youtube.com/watch?v=EPMql3dljqU"))
-        XCTAssertNil(route("https://www.youtube.com/watch?v=bad%20id"))
+        // YouTube Music is a service: its pages have no description with a track list
+        XCTAssertEqual(route("https://music.youtube.com/watch?v=EPMql3dljqU")?.extractor, .generic)
+        XCTAssertEqual(route("https://www.youtube.com/watch?v=bad%20id")?.extractor, .generic)
     }
 
     func testSpotify() {
@@ -30,7 +30,12 @@ final class PageRouteTests: XCTestCase {
         XCTAssertEqual(route("https://open.spotify.com/intl-de/playlist/37i9dQZEVXcABC")?.loadURL, embed)
         XCTAssertEqual(route("https://open.spotify.com/album/1MWftRE93yPHqt6Q30GO0L")?.loadURL,
                        URL(string: "https://open.spotify.com/embed/album/1MWftRE93yPHqt6Q30GO0L")!)
-        XCTAssertNil(route("https://open.spotify.com/artist/184mGxeseZkY2w05Nr4Tui"))
+        XCTAssertEqual(route("https://open.spotify.com/artist/184mGxeseZkY2w05Nr4Tui")?.extractor, .generic)
+    }
+
+    func testOtherPages() {
+        let url = URL(string: "https://sayitwithgarageflowers.com/")!
+        XCTAssertEqual(PageRoute.route(for: url), PageRoute(loadURL: url, extractor: .generic))
     }
 
     func testOtherSchemes() {

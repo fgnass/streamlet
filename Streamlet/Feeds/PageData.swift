@@ -7,13 +7,15 @@ public struct PageData: Codable, Equatable {
     public var bytefmPlaylist: [ByteFMPlaylistRow]?
     public var youtube: YouTubeVideo?
     public var spotifyTracks: [SpotifyTrack]?
+    public var generic: GenericPage?
 
     public init(bytefmPosts: [ByteFMPost]? = nil, bytefmPlaylist: [ByteFMPlaylistRow]? = nil,
-                youtube: YouTubeVideo? = nil, spotifyTracks: [SpotifyTrack]? = nil) {
+                youtube: YouTubeVideo? = nil, spotifyTracks: [SpotifyTrack]? = nil, generic: GenericPage? = nil) {
         self.bytefmPosts = bytefmPosts
         self.bytefmPlaylist = bytefmPlaylist
         self.youtube = youtube
         self.spotifyTracks = spotifyTracks
+        self.generic = generic
     }
 
     /// Data from a web page: a JSON object of limited size.
@@ -64,4 +66,30 @@ public struct SpotifyTrack: Codable, Equatable {
     public var artists: String
     /// "spotify:track:ID"
     public var uri: String
+}
+
+/// Any web page: its structured data and its content in reading order.
+public struct GenericPage: Codable, Equatable {
+    /// One piece of content: lines of text, or a link or embedded player.
+    public struct Part: Codable, Equatable {
+        public var lines: [String]?
+        public var link: String?
+        /// The text of the link or the title of the embedded player.
+        public var title: String?
+
+        public init(lines: [String]? = nil, link: String? = nil, title: String? = nil) {
+            self.lines = lines
+            self.link = link
+            self.title = title
+        }
+    }
+
+    /// The JSON-LD scripts of the page, as text.
+    public var structured: [String]
+    public var parts: [Part]
+
+    public init(structured: [String] = [], parts: [Part] = []) {
+        self.structured = structured
+        self.parts = parts
+    }
 }

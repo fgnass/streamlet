@@ -81,7 +81,7 @@ public enum Normalizer {
         tokens(text).contains { versionWords.contains($0) }
     }
 
-    private static let featuring = Pattern(#"^(?:feat\.?|ft\.?|featuring|with)\s+(.+)$"#)
+    private static let featuring = Pattern(#"^(?:feat\.?|ft\.?|featuring|with|w/)\s+(.+)$"#)
     private static let versionWithFeaturing = Pattern(#"^(.*?)\s*[-–—,]?\s*\b(?:feat\.?|ft\.?|featuring)\s+(.+)$"#)
     private static let trailingBracket = Pattern(#"^(.*?)\s*([(\[])([^()\[\]]*)[)\]]$"#)
     private static let trailingFeaturing = Pattern(#"^(.*?)\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$"#)

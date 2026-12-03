@@ -35,26 +35,34 @@ public enum TracklistParser {
     public static func lines(in text: String) -> [Line] {
         var stamped: [Line] = [], numbered: [Line] = []
         for raw in text.components(separatedBy: .newlines) {
-            var body = Normalizer.clean(raw)
-            guard !body.isEmpty, !url.matches(body) else { continue }
-            var isNumbered = false
-            if let m = number.firstMatch(in: body), let rest = m[2] {
-                body = rest
-                isNumbered = true
-            }
-            var offset: TimeInterval?
-            if let m = timestampFirst.firstMatch(in: body), let time = m[1], let rest = m[2] {
-                offset = seconds(time)
-                body = rest
-            } else if let m = timestampLast.firstMatch(in: body), let rest = m[1], let time = m[2] {
-                offset = seconds(time)
-                body = rest
-            }
+            guard let marked = markedLine(raw) else { continue }
+            let (offset, isNumbered, body) = (marked.offset, marked.isNumbered, marked.body)
             guard offset != nil || isNumbered else { continue }
             let parsed = parts(of: body).map { Line(offset: offset, left: $0.0, right: $0.1) }
             if offset != nil { stamped += parsed } else { numbered += parsed }
         }
         return stamped.count >= 2 ? stamped : (numbered.count >= 2 ? numbered : stamped + numbered)
+    }
+
+    /// A line without its number ("1.") and time stamp ("1:03:42"), or nil for an empty
+    /// line or a link.
+    static func markedLine(_ raw: String) -> (offset: TimeInterval?, isNumbered: Bool, body: String)? {
+        var body = Normalizer.clean(raw)
+        guard !body.isEmpty, !url.matches(body) else { return nil }
+        var isNumbered = false
+        if let m = number.firstMatch(in: body), let rest = m[2] {
+            body = rest
+            isNumbered = true
+        }
+        var offset: TimeInterval?
+        if let m = timestampFirst.firstMatch(in: body), let time = m[1], let rest = m[2] {
+            offset = seconds(time)
+            body = rest
+        } else if let m = timestampLast.firstMatch(in: body), let rest = m[1], let time = m[2] {
+            offset = seconds(time)
+            body = rest
+        }
+        return (offset, isNumbered, body)
     }
 
     /// Splits one line into its tracks: "A - B w/ C - D" is two tracks played together.

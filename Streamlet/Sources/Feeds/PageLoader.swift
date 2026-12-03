@@ -15,7 +15,7 @@ final class PageLoader: NSObject, WKNavigationDelegate {
         var errorDescription: String? {
             switch self {
             case .unsupported:
-                return "Streamlet cannot read tracks from this page yet. It knows byte.fm blogs and shows, YouTube videos and Spotify playlists."
+                return "Streamlet can only read web pages (http or https)."
             case .failed(let reason):
                 return "The page did not load: \(reason)"
             case .noTracks:
@@ -48,16 +48,77 @@ final class PageLoader: NSObject, WKNavigationDelegate {
         // Pages build their content with scripts, some time after the load event.
         // Ask again until the data is there.
         let deadline = Date().addingTimeInterval(Self.timeout)
+        var genericDeadline: Date?
         while Date() < deadline {
             try await Task.sleep(nanoseconds: Self.pollInterval)
             if let error = navigationError { throw LoadError.failed(error.localizedDescription) }
             guard let data = await extract(route.extractor, in: webView) else { continue }
-            let candidates = PageInterpreter.candidates(from: data, pageURL: url)
-            guard !candidates.isEmpty else { continue }
+            let candidates: [Candidate]
+            if let page = data.generic {
+                // Any page: a few more seconds for content that comes late, then it has no tracks.
+                let items = GenericReader.items(from: page)
+                if items.isEmpty {
+                    if genericDeadline == nil { genericDeadline = Date().addingTimeInterval(4) }
+                    if let end = genericDeadline, Date() > end { throw LoadError.noTracks }
+                    continue
+                }
+                candidates = await Self.candidates(of: items)
+                try Task.checkCancellation()
+                guard !candidates.isEmpty else { throw LoadError.noTracks }
+            } else {
+                candidates = PageInterpreter.candidates(from: data, pageURL: url)
+                guard !candidates.isEmpty else { continue }
+            }
             let title = try? await webView.evaluateJavaScript("document.title") as? String
             return Result(pageURL: url, pageTitle: PlayerState.validText(title), candidates: candidates)
         }
         throw LoadError.noTracks
+    }
+
+    /// The tracks of a page in page order. The services tell the tracks of their players,
+    /// a few at the same time.
+    private static func candidates(of items: [GenericItem]) async -> [Candidate] {
+        let reader = EmbedReader(fetch: fetch)
+        var results = [[Candidate]](repeating: [], count: items.count)
+        await withTaskGroup(of: (Int, [Candidate]).self) { group in
+            var next = 0
+            func start() {
+                while next < items.count {
+                    let index = next
+                    next += 1
+                    switch items[index] {
+                    case .candidates(let list):
+                        results[index] = list
+                    case .embed(let embed, _):
+                        group.addTask { (index, await reader.candidates(for: embed)) }
+                        return
+                    }
+                }
+            }
+            for _ in 0..<6 { start() }
+            for await (index, list) in group {
+                results[index] = list
+                start()
+            }
+        }
+        return GenericReader.merge(results.flatMap { $0 })
+    }
+
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 10
+        configuration.httpAdditionalHeaders = ["User-Agent": ServiceWebView.Coordinator.userAgent]
+        return URLSession(configuration: configuration)
+    }()
+
+    /// A public request to a service, without cookies. Answers are small: at most 4 MB.
+    private static func fetch(_ url: URL) async throws -> Data {
+        guard url.scheme == "https" else { throw URLError(.unsupportedURL) }
+        let (data, response) = try await session.data(from: url)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 4_000_000 else {
+            throw URLError(.badServerResponse)
+        }
+        return data
     }
 
     func cancel() { close() }

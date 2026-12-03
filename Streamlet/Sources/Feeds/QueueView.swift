@@ -91,7 +91,7 @@ struct QueueView: View {
     private var importBar: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                TextField("Link to a byte.fm, YouTube or Spotify page", text: $model.urlText)
+                TextField("Link to a page with tracks", text: $model.urlText)
                     .textFieldStyle(.roundedBorder)
                     .focused($urlFieldFocused)
                     .onSubmit { model.load() }
@@ -122,7 +122,7 @@ struct QueueView: View {
                         .foregroundColor(.secondary)
                     Text("No tracks yet")
                         .font(.headline)
-                    Text("Paste a link to a page with tracks, for example a byte.fm show, a DJ set on YouTube or a Spotify playlist. Streamlet finds the tracks in the open service and adds them to its queue.")
+                    Text("Paste a link to a page with tracks, for example a byte.fm show, a DJ set on YouTube, a Spotify playlist or a music blog. Streamlet finds the tracks in the open service and adds them to its queue.")
                         .font(.callout)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
