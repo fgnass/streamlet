@@ -62,6 +62,9 @@ final class FeedStore: ObservableObject {
     var open: ((URL) -> Void)?
     /// Opens the web player of another service. The app sets it.
     var switchService: ((ServiceID) -> Void)?
+    /// Brings the window of the web player to the front, so the user sees the queue grow.
+    /// The app sets it.
+    var showPlayer: (() -> Void)?
     /// True while the web player plays. The app sets it.
     var isPlaying: () -> Bool = { false }
     /// The web view of the service page. The app sets it.
@@ -106,6 +109,7 @@ final class FeedStore: ObservableObject {
     func add(_ candidates: [Candidate], from origin: Origin, send: Bool = false) -> [QueueEntry] {
         let known = Set(entries.map(\.item))
         let target = send ? service : nil
+        if target != nil { showPlayer?() }
         var seen = Set<QueueItem>()
         let new = candidates.compactMap { candidate -> QueueEntry? in
             guard !known.contains(candidate.item), seen.insert(candidate.item).inserted else { return nil }
@@ -157,6 +161,7 @@ final class FeedStore: ObservableObject {
     /// The entries go into the service's queue, in list order, each as soon as it is found.
     func send(_ ids: Set<UUID>) {
         guard canSend, let service else { return }
+        showPlayer?()
         sendError = nil
         for index in entries.indices where ids.contains(entries[index].id) && !entries[index].sentTo.contains(service) {
             entries[index].sendTo = service

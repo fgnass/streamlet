@@ -66,9 +66,21 @@ final class ImportModel: ObservableObject {
         let added = store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle),
                               send: send).count
         let skipped = preview.candidates.count - added
-        error = skipped > 0 && !send ? "\(skipped) of the tracks were in the list already." : nil
+        error = nil
+        if !send {
+            // The tracks wait in the list: show it.
+            pane = .list
+            hint = Self.addedText(added, skipped: skipped)
+        }
         self.preview = nil
         urlText = ""
+    }
+
+    /// "Added 12 tracks to the list. 3 were in it already."
+    static func addedText(_ added: Int, skipped: Int) -> String {
+        var text = added == 1 ? "Added 1 track to the list." : "Added \(added) tracks to the list."
+        if skipped > 0 { text += skipped == 1 ? " 1 was in it already." : " \(skipped) were in it already." }
+        return text
     }
 }
 
@@ -908,6 +920,8 @@ private struct SourceItemsView: View {
     let sourceID: UUID?
     @Binding var pane: QueuePane
     @State private var selection = Set<String>()
+    /// A short message after tracks went to the list
+    @State private var notice: String?
 
     private struct Row: Identifiable {
         let id: String
@@ -1055,6 +1069,16 @@ private struct SourceItemsView: View {
                 AlbumSelectionPicker(store: store)
             }
             Spacer()
+            if let notice {
+                Button { pane = .list } label: {
+                    Label(notice, systemImage: "checkmark")
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundColor(Look.muted)
+                .help("Show the list")
+                .transition(.opacity)
+            }
             Button("Add to List") { add(targetIDs, send: false) }
                 .buttonStyle(PillButtonStyle(kind: store.canSend ? .secondary : .primary))
                 .focusable(false)
@@ -1115,13 +1139,22 @@ private struct SourceItemsView: View {
 
     /// Adds tracks in page order, each source with its own origin.
     private func add(_ ids: Set<String>, send: Bool) {
+        var added = 0, total = 0
         for source in shownSources {
             let chosen = rows(of: source).filter { ids.contains($0.id) }.map(\.candidate)
             guard !chosen.isEmpty else { continue }
-            store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), send: send)
+            total += chosen.count
+            added += store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), send: send).count
             sources.markSeen(chosen.map(\.item), in: source.id)
         }
         selection = []
+        guard !send else { return }
+        let text = ImportModel.addedText(added, skipped: total - added)
+        withAnimation { notice = text }
+        Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if notice == text { withAnimation { notice = nil } }
+        }
     }
 
     private func showItems() {
