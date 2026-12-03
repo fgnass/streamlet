@@ -162,6 +162,7 @@ final class DebugBridge {
         case ("POST", "/import"): return await importTracks(String(decoding: request.body, as: UTF8.self), send: request.query["send"] == "1")
         case ("GET", "/feeds"): return feeds()
         case ("POST", "/service"): return openService(String(decoding: request.body, as: UTF8.self))
+        case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/send"): return sendEntries(String(decoding: request.body, as: UTF8.self))
         default: return .error("unknown request", status: 404)
         }
@@ -192,6 +193,19 @@ final class DebugBridge {
               let player = app?.playerState else { return .error("need an https URL") }
         player.connectToService(url: url.absoluteString)
         return .json(["ok": true])
+    }
+
+    /// Opens the import window, with a link in the field when one is given. Returns the
+    /// window number for `screencapture -l`.
+    private func openQueue(_ text: String) -> Response {
+        guard let app else { return .error("no app") }
+        app.openQueue()
+        let link = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !link.isEmpty {
+            app.importModel.urlText = link
+            app.importModel.load()
+        }
+        return .json(["window": app.queueWindow?.windowNumber ?? 0])
     }
 
     private func feeds() -> Response {
