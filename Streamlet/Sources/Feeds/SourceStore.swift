@@ -43,10 +43,6 @@ final class SourceStore: ObservableObject {
         sources.contains { Source.samePage($0.url, url) }
     }
 
-    var newCount: Int {
-        sources.reduce(0) { $0 + $1.newItems.count }
-    }
-
     // MARK: Changes
 
     /// Adds a page. With a reading from the preview, it is not read again.

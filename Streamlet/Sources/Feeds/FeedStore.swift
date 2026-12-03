@@ -221,6 +221,18 @@ final class FeedStore: ObservableObject {
         }
     }
 
+    /// True when the open service does not have the item. The import window hides such
+    /// items: they cannot go to the queue, and often they are not music at all.
+    func isNotFound(_ item: QueueItem) -> Bool {
+        guard let service else { return false }
+        return cache.result(for: item, service: service) == .notFound
+    }
+
+    /// The candidates without those that the open service does not have
+    func available(_ candidates: [Candidate]) -> [Candidate] {
+        candidates.filter { !isNotFound($0.item) }
+    }
+
     func state(of entry: QueueEntry) -> ResolveState {
         guard let service else { return .unsupported }
         switch result(of: entry, service: service) {

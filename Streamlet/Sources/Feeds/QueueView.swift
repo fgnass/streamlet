@@ -236,7 +236,7 @@ private struct PreviewList: View {
             .padding(.top, 14)
             .padding(.bottom, 6)
             List {
-                ForEach(Array(preview.candidates.enumerated()), id: \.offset) { _, candidate in
+                ForEach(Array(store.available(preview.candidates).enumerated()), id: \.offset) { _, candidate in
                     EntryRow(item: candidate.item, artwork: store.artwork(of: candidate.item), detail: nil, offset: candidate.offset) {
                         ItemStatus(store: store, item: candidate.item)
                     }
@@ -277,10 +277,13 @@ private struct PreviewList: View {
     }
 
     private var count: String {
-        let albums = preview.candidates.filter { $0.item.isAlbum }.count
-        let tracks = preview.candidates.count - albums
+        let shown = store.available(preview.candidates)
+        let albums = shown.filter { $0.item.isAlbum }.count
+        let tracks = shown.count - albums
+        let missing = preview.candidates.count - shown.count
         return [tracks > 0 ? (tracks == 1 ? "1 track" : "\(tracks) tracks") : nil,
-                albums > 0 ? (albums == 1 ? "1 album" : "\(albums) albums") : nil]
+                albums > 0 ? (albums == 1 ? "1 album" : "\(albums) albums") : nil,
+                missing > 0 ? "\(missing) not on \(store.service?.name ?? "the service")" : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }
@@ -621,7 +624,7 @@ private struct SourceSidebar: View {
     var body: some View {
         List(selection: Binding<QueuePane?>(get: { pane }, set: { if let value = $0 { pane = value } })) {
             Section {
-                row("All New", count: sources.newCount, isNew: true, isLoading: sources.loadingID != nil) {
+                row("All New", count: sources.sources.reduce(0) { $0 + store.available($1.newItems).count }, isNew: true, isLoading: sources.loadingID != nil) {
                     Image(systemName: "sparkles")
                 }
                 .tag(QueuePane.allNew)
@@ -629,7 +632,7 @@ private struct SourceSidebar: View {
 
             Section("Sources") {
                 ForEach(sources.sources) { source in
-                    row(source.title ?? source.url.host ?? "", count: source.newItems.count, isNew: true,
+                    row(source.title ?? source.url.host ?? "", count: store.available(source.newItems).count, isNew: true,
                         isLoading: sources.loadingID == source.id, error: sources.errors[source.id]) {
                         SiteIcon(image: sources.icon(for: source.url)).frame(width: 16, height: 16)
                     }
@@ -776,12 +779,14 @@ private struct SourceItemsView: View {
 
     private var shownSources: [Source] {
         if let sourceID { return sources.source(sourceID).map { [$0] } ?? [] }
-        return sources.sources.filter { !$0.newItems.isEmpty }
+        return sources.sources.filter { !store.available($0.newItems).isEmpty }
     }
 
     private func rows(of source: Source) -> [Row] {
+        // The id keeps the place on the page: a selection stays right when items are hidden.
         let items = sourceID == nil ? source.newItems : source.items
-        return items.enumerated().map { Row(id: "\(source.id)-\($0.offset)", source: source, candidate: $0.element) }
+        return items.enumerated().filter { !store.isNotFound($0.element.item) }
+            .map { Row(id: "\(source.id)-\($0.offset)", source: source, candidate: $0.element) }
     }
 
     private var allRows: [Row] { shownSources.flatMap(rows) }
@@ -946,7 +951,7 @@ private struct SourceItemsView: View {
         } else if let date = source.loadedAt {
             parts.append("Read " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date()))
         }
-        let new = source.newItems.count
+        let new = store.available(source.newItems).count
         if new > 0 { parts.append("\(new) new") }
         return parts.joined(separator: " · ")
     }
