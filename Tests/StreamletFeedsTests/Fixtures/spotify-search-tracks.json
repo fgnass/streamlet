@@ -1,0 +1,1106 @@
+{
+ "data": {
+  "searchV2": {
+   "query": "Kapote La La Tune a trak remix",
+   "tracksV2": {
+    "items": [
+     {
+      "item": {
+       "__typename": "TrackResponseWrapper",
+       "data": {
+        "__typename": "Track",
+        "albumOfTrack": {
+         "coverArt": {
+          "extractedColors": {
+           "colorDark": {
+            "hex": "#228930",
+            "isFallback": false
+           }
+          },
+          "sources": [
+           {
+            "height": 300,
+            "url": "https://i.scdn.co/image/ab67616d00001e0293c592c2fc53e4f4cd6e1430",
+            "width": 300
+           },
+           {
+            "height": 64,
+            "url": "https://i.scdn.co/image/ab67616d0000485193c592c2fc53e4f4cd6e1430",
+            "width": 64
+           },
+           {
+            "height": 640,
+            "url": "https://i.scdn.co/image/ab67616d0000b27393c592c2fc53e4f4cd6e1430",
+            "width": 640
+           }
+          ]
+         },
+         "id": "1MWftRE93yPHqt6Q30GO0L",
+         "name": "La La Tune (A-Trak Remix Extended Version)",
+         "uri": "spotify:album:1MWftRE93yPHqt6Q30GO0L",
+         "visualIdentity": {
+          "squareCoverImage": {
+           "__typename": "VisualIdentityImage",
+           "extractedColorSet": {
+            "encoreBaseSetTextColor": {
+             "alpha": 255,
+             "blue": 104,
+             "green": 209,
+             "red": 97
+            },
+            "highContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 96,
+              "red": 0
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 59,
+              "red": 0
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 173,
+              "green": 216,
+              "red": 173
+             }
+            },
+            "higherContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 61,
+              "red": 0
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 39,
+              "green": 97,
+              "red": 42
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 96,
+              "green": 215,
+              "red": 30
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 173,
+              "green": 216,
+              "red": 173
+             }
+            },
+            "minContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 56,
+              "green": 160,
+              "red": 40
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 23,
+              "green": 132,
+              "red": 0
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             }
+            }
+           }
+          }
+         }
+        },
+        "artists": {
+         "items": [
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Sam Ruffillo"
+           },
+           "uri": "spotify:artist:22x2iswjXGmDEkCJcUKYiy"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Kapote"
+           },
+           "uri": "spotify:artist:3sySIHNL0hqR7eOlm3LNTH"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "A-Trak"
+           },
+           "uri": "spotify:artist:3TaUSUXn41GixL7zbvrIDt"
+          }
+         ]
+        },
+        "associationsV3": {
+         "audioAssociations": {
+          "totalCount": 0
+         },
+         "videoAssociations": {
+          "totalCount": 0
+         }
+        },
+        "contentRating": {
+         "label": "NONE"
+        },
+        "duration": {
+         "totalMilliseconds": 222620
+        },
+        "id": "6Y8or0kQMDYBY70Rhj9BaW",
+        "name": "La La Tune - A-Trak Remix",
+        "playability": {
+         "playable": true,
+         "reason": "PLAYABLE"
+        },
+        "trackMediaType": "AUDIO",
+        "uri": "spotify:track:6Y8or0kQMDYBY70Rhj9BaW",
+        "visualIdentity": {
+         "sixteenByNineCoverImage": null
+        }
+       }
+      },
+      "matchedFields": []
+     },
+     {
+      "item": {
+       "__typename": "TrackResponseWrapper",
+       "data": {
+        "__typename": "Track",
+        "albumOfTrack": {
+         "coverArt": {
+          "extractedColors": {
+           "colorDark": {
+            "hex": "#228930",
+            "isFallback": false
+           }
+          },
+          "sources": [
+           {
+            "height": 300,
+            "url": "https://i.scdn.co/image/ab67616d00001e022db87e6385bd9c5484e78886",
+            "width": 300
+           },
+           {
+            "height": 64,
+            "url": "https://i.scdn.co/image/ab67616d000048512db87e6385bd9c5484e78886",
+            "width": 64
+           },
+           {
+            "height": 640,
+            "url": "https://i.scdn.co/image/ab67616d0000b2732db87e6385bd9c5484e78886",
+            "width": 640
+           }
+          ]
+         },
+         "id": "2UZWO2DF156zQAcTjnpHCM",
+         "name": "Robot Salsa Remix EP",
+         "uri": "spotify:album:2UZWO2DF156zQAcTjnpHCM",
+         "visualIdentity": {
+          "squareCoverImage": {
+           "__typename": "VisualIdentityImage",
+           "extractedColorSet": {
+            "encoreBaseSetTextColor": {
+             "alpha": 255,
+             "blue": 104,
+             "green": 209,
+             "red": 97
+            },
+            "highContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 96,
+              "red": 0
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 59,
+              "red": 0
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 173,
+              "green": 216,
+              "red": 173
+             }
+            },
+            "higherContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 61,
+              "red": 0
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 39,
+              "green": 97,
+              "red": 42
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 96,
+              "green": 215,
+              "red": 30
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 173,
+              "green": 216,
+              "red": 173
+             }
+            },
+            "minContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 56,
+              "green": 160,
+              "red": 40
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 23,
+              "green": 132,
+              "red": 0
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             }
+            }
+           }
+          }
+         }
+        },
+        "artists": {
+         "items": [
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Sam Ruffillo"
+           },
+           "uri": "spotify:artist:22x2iswjXGmDEkCJcUKYiy"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Kapote"
+           },
+           "uri": "spotify:artist:3sySIHNL0hqR7eOlm3LNTH"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "A-Trak"
+           },
+           "uri": "spotify:artist:3TaUSUXn41GixL7zbvrIDt"
+          }
+         ]
+        },
+        "associationsV3": {
+         "audioAssociations": {
+          "totalCount": 0
+         },
+         "videoAssociations": {
+          "totalCount": 0
+         }
+        },
+        "contentRating": {
+         "label": "NONE"
+        },
+        "duration": {
+         "totalMilliseconds": 222620
+        },
+        "id": "450CI5ZG7j134UyR52Bxwp",
+        "name": "La La Tune - A-Trak Remix",
+        "playability": {
+         "playable": true,
+         "reason": "PLAYABLE"
+        },
+        "trackMediaType": "AUDIO",
+        "uri": "spotify:track:450CI5ZG7j134UyR52Bxwp",
+        "visualIdentity": {
+         "sixteenByNineCoverImage": null
+        }
+       }
+      },
+      "matchedFields": []
+     },
+     {
+      "item": {
+       "__typename": "TrackResponseWrapper",
+       "data": {
+        "__typename": "Track",
+        "albumOfTrack": {
+         "coverArt": {
+          "extractedColors": {
+           "colorDark": {
+            "hex": "#787050",
+            "isFallback": false
+           }
+          },
+          "sources": [
+           {
+            "height": 300,
+            "url": "https://i.scdn.co/image/ab67616d00001e02a131750f4f01507ad2a4d3af",
+            "width": 300
+           },
+           {
+            "height": 64,
+            "url": "https://i.scdn.co/image/ab67616d00004851a131750f4f01507ad2a4d3af",
+            "width": 64
+           },
+           {
+            "height": 640,
+            "url": "https://i.scdn.co/image/ab67616d0000b273a131750f4f01507ad2a4d3af",
+            "width": 640
+           }
+          ]
+         },
+         "id": "3FHEN0yaab8BxVHXHyaYkk",
+         "name": "Testimony (Deluxe)",
+         "uri": "spotify:album:3FHEN0yaab8BxVHXHyaYkk",
+         "visualIdentity": {
+          "squareCoverImage": {
+           "__typename": "VisualIdentityImage",
+           "extractedColorSet": {
+            "encoreBaseSetTextColor": {
+             "alpha": 255,
+             "blue": 153,
+             "green": 187,
+             "red": 196
+            },
+            "highContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 52,
+              "green": 83,
+              "red": 91
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 20,
+              "green": 51,
+              "red": 58
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 171,
+              "green": 206,
+              "red": 214
+             }
+            },
+            "higherContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 22,
+              "green": 53,
+              "red": 60
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 55,
+              "green": 86,
+              "red": 94
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 96,
+              "green": 215,
+              "red": 30
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 171,
+              "green": 206,
+              "red": 214
+             }
+            },
+            "minContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 80,
+              "green": 112,
+              "red": 120
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 53,
+              "green": 84,
+              "red": 92
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             }
+            }
+           }
+          }
+         }
+        },
+        "artists": {
+         "items": [
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "August Alsina"
+           },
+           "uri": "spotify:artist:19Fi1Rj7kk8kyiwxpXy3yM"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Trey Songz"
+           },
+           "uri": "spotify:artist:2iojnBLj0qIMiKPvVhLnsH"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Chris Brown"
+           },
+           "uri": "spotify:artist:7bXgB6jMjp9ATFy66eO08Z"
+          }
+         ]
+        },
+        "associationsV3": {
+         "audioAssociations": {
+          "totalCount": 0
+         },
+         "videoAssociations": {
+          "totalCount": 0
+         }
+        },
+        "contentRating": {
+         "label": "EXPLICIT"
+        },
+        "duration": {
+         "totalMilliseconds": 266586
+        },
+        "id": "294pxweq9pggAO32OQVgYw",
+        "name": "I Luv This Shit - Remix (Bonus Track)",
+        "playability": {
+         "playable": true,
+         "reason": "PLAYABLE"
+        },
+        "trackMediaType": "AUDIO",
+        "uri": "spotify:track:294pxweq9pggAO32OQVgYw",
+        "visualIdentity": {
+         "sixteenByNineCoverImage": null
+        }
+       }
+      },
+      "matchedFields": [
+       "LYRICS"
+      ]
+     },
+     {
+      "item": {
+       "__typename": "TrackResponseWrapper",
+       "data": {
+        "__typename": "Track",
+        "albumOfTrack": {
+         "coverArt": {
+          "extractedColors": {
+           "colorDark": {
+            "hex": "#802828",
+            "isFallback": false
+           }
+          },
+          "sources": [
+           {
+            "height": 300,
+            "url": "https://i.scdn.co/image/ab67616d00001e021453b0bc831d1c0460209d5c",
+            "width": 300
+           },
+           {
+            "height": 64,
+            "url": "https://i.scdn.co/image/ab67616d000048511453b0bc831d1c0460209d5c",
+            "width": 64
+           },
+           {
+            "height": 640,
+            "url": "https://i.scdn.co/image/ab67616d0000b2731453b0bc831d1c0460209d5c",
+            "width": 640
+           }
+          ]
+         },
+         "id": "29cMa54uNJl0ma7bx52tr9",
+         "name": "Red Star Sounds Volume 2 B Sides",
+         "uri": "spotify:album:29cMa54uNJl0ma7bx52tr9",
+         "visualIdentity": {
+          "squareCoverImage": {
+           "__typename": "VisualIdentityImage",
+           "extractedColorSet": {
+            "encoreBaseSetTextColor": {
+             "alpha": 255,
+             "blue": 155,
+             "green": 161,
+             "red": 255
+            },
+            "highContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 40,
+              "green": 40,
+              "red": 128
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 0,
+              "red": 66
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 183,
+              "green": 189,
+              "red": 255
+             }
+            },
+            "higherContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 18,
+              "green": 10,
+              "red": 101
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 53,
+              "green": 55,
+              "red": 144
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 96,
+              "green": 215,
+              "red": 30
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 183,
+              "green": 189,
+              "red": 255
+             }
+            },
+            "minContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 40,
+              "green": 40,
+              "red": 128
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 0,
+              "green": 0,
+              "red": 66
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             }
+            }
+           }
+          }
+         }
+        },
+        "artists": {
+         "items": [
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "N.O.R.E."
+           },
+           "uri": "spotify:artist:4GMgdB3vwbBOc42hbXEi9p"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Cap.One"
+           },
+           "uri": "spotify:artist:6GGDD9gc0De0cMlRcR13T0"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Musaliny-N-Maze"
+           },
+           "uri": "spotify:artist:2BQS8VGmkdKGtIfwStwSTg"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "The Final Chapter"
+           },
+           "uri": "spotify:artist:1FVIY1oZ9Y2qLF5jLs5f3F"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Foxy Brown"
+           },
+           "uri": "spotify:artist:1wvlC6NwleHt1iRD6d5X2C"
+          },
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Diddy"
+           },
+           "uri": "spotify:artist:59wfkuBoNyhDMQGCljbUbA"
+          }
+         ]
+        },
+        "associationsV3": {
+         "audioAssociations": {
+          "totalCount": 0
+         },
+         "videoAssociations": {
+          "totalCount": 0
+         }
+        },
+        "contentRating": {
+         "label": "EXPLICIT"
+        },
+        "duration": {
+         "totalMilliseconds": 266426
+        },
+        "id": "48zXhlSya3XirBpCYivQkb",
+        "name": "Nothin' - Remix",
+        "playability": {
+         "playable": true,
+         "reason": "PLAYABLE"
+        },
+        "trackMediaType": "AUDIO",
+        "uri": "spotify:track:48zXhlSya3XirBpCYivQkb",
+        "visualIdentity": {
+         "sixteenByNineCoverImage": null
+        }
+       }
+      },
+      "matchedFields": [
+       "LYRICS"
+      ]
+     },
+     {
+      "item": {
+       "__typename": "TrackResponseWrapper",
+       "data": {
+        "__typename": "Track",
+        "albumOfTrack": {
+         "coverArt": {
+          "extractedColors": {
+           "colorDark": {
+            "hex": "#606878",
+            "isFallback": false
+           }
+          },
+          "sources": [
+           {
+            "height": 720,
+            "url": "https://i.scdn.co/image/ab6742d3000053b78dacdeb8e14e23282bcc7aaf",
+            "width": 1280
+           },
+           {
+            "height": 360,
+            "url": "https://i.scdn.co/image/ab6742d3000052b78dacdeb8e14e23282bcc7aaf",
+            "width": 640
+           },
+           {
+            "height": 720,
+            "url": "https://i.scdn.co/image/ab6742d3000053b78dacdeb8e14e23282bcc7aaf",
+            "width": 1280
+           }
+          ]
+         },
+         "id": "0Wp5oGLEjGqmAqfPBDdpTl",
+         "name": "Groove Armada - Live at Portola Music Festival 2026",
+         "uri": "spotify:album:0Wp5oGLEjGqmAqfPBDdpTl",
+         "visualIdentity": {
+          "squareCoverImage": {
+           "__typename": "VisualIdentityImage",
+           "extractedColorSet": {
+            "encoreBaseSetTextColor": {
+             "alpha": 255,
+             "blue": 205,
+             "green": 187,
+             "red": 178
+            },
+            "highContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 99,
+              "green": 83,
+              "red": 76
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 65,
+              "green": 51,
+              "red": 44
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 224,
+              "green": 206,
+              "red": 197
+             }
+            },
+            "higherContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 68,
+              "green": 53,
+              "red": 46
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 102,
+              "green": 86,
+              "red": 79
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 96,
+              "green": 215,
+              "red": 30
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 224,
+              "green": 206,
+              "red": 197
+             }
+            },
+            "minContrast": {
+             "backgroundBase": {
+              "alpha": 255,
+              "blue": 120,
+              "green": 104,
+              "red": 96
+             },
+             "backgroundTintedBase": {
+              "alpha": 255,
+              "blue": 90,
+              "green": 75,
+              "red": 68
+             },
+             "textBase": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textBrightAccent": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             },
+             "textSubdued": {
+              "alpha": 255,
+              "blue": 255,
+              "green": 255,
+              "red": 255
+             }
+            }
+           }
+          }
+         }
+        },
+        "artists": {
+         "items": [
+          {
+           "onPlatformReputationTrait": {
+            "verification": {
+             "aiPersona": null
+            }
+           },
+           "profile": {
+            "name": "Groove Armada"
+           },
+           "uri": "spotify:artist:67tgMwUfnmqzYsNAtnP6YJ"
+          }
+         ]
+        },
+        "associationsV3": {
+         "audioAssociations": {
+          "totalCount": 0
+         },
+         "videoAssociations": {
+          "totalCount": 0
+         }
+        },
+        "contentRating": {
+         "label": "NONE"
+        },
+        "duration": {
+         "totalMilliseconds": 4348693
+        },
+        "id": "6rd3MctxNvnAJi7sihwAGS",
+        "name": "Groove Armada - Live at Portola Music Festival 2026",
+        "playability": {
+         "playable": true,
+         "reason": "PLAYABLE"
+        },
+        "trackMediaType": "VIDEO",
+        "uri": "spotify:track:6rd3MctxNvnAJi7sihwAGS",
+        "visualIdentity": {
+         "sixteenByNineCoverImage": {
+          "image": {
+           "data": {
+            "__typename": "ImageV2",
+            "sources": [
+             {
+              "maxHeight": 360,
+              "maxWidth": 640,
+              "url": "https://image-cdn-fa.spotifycdn.com/image/ab6742d3000052b68dacdeb8e14e23282bcc7aaf"
+             },
+             {
+              "maxHeight": 720,
+              "maxWidth": 1280,
+              "url": "https://image-cdn-fa.spotifycdn.com/image/ab6742d3000053b68dacdeb8e14e23282bcc7aaf"
+             }
+            ]
+           }
+          }
+         }
+        }
+       }
+      },
+      "matchedFields": []
+     }
+    ],
+    "pagingInfo": {
+     "limit": 5,
+     "nextOffset": 5
+    },
+    "totalCount": 1000
+   }
+  }
+ },
+ "extensions": {
+  "requestIds": {
+   "/searchV2": {
+    "search-api": "41b779df-202d-0210-8788-35ac9af0077c/s8p8"
+   }
+  }
+ }
+}

@@ -1,0 +1,415 @@
+{
+ "data": {
+  "albumUnion": {
+   "__typename": "Album",
+   "playability": {
+    "playable": true
+   },
+   "tracksV2": {
+    "items": [
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 161790
+       },
+       "mediaType": "AUDIO",
+       "name": "I Wanna Be Unwound",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "18298",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 1,
+       "uri": "spotify:track:5jLRVN3CGBn0Xs4vXbyMW9"
+      },
+      "uid": "05ffb56e9b1ab4f546b5"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 215762
+       },
+       "mediaType": "AUDIO",
+       "name": "As Killers Do",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "22819",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 2,
+       "uri": "spotify:track:54YvsUrp8Q5fv7CEtnexiu"
+      },
+      "uid": "24961180c62e9d232be1"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 149084
+       },
+       "mediaType": "AUDIO",
+       "name": "We Can Go Far Out",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "13119",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 3,
+       "uri": "spotify:track:1hYybZ4EoO9VE9IPOYHbKe"
+      },
+      "uid": "f85178f3b7cdeaddb44d"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 170596
+       },
+       "mediaType": "AUDIO",
+       "name": "Down With The Mind",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "14222",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 4,
+       "uri": "spotify:track:2fOmMYeJHKgirJpUKTP3PG"
+      },
+      "uid": "95df5e740322936d0969"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 156943
+       },
+       "mediaType": "AUDIO",
+       "name": "If I Was A Cloud",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "12326",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 5,
+       "uri": "spotify:track:6y8WvSSRBoZI0MMW93I6Rl"
+      },
+      "uid": "7d1e8b7abd0c7f5f50d6"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 194226
+       },
+       "mediaType": "AUDIO",
+       "name": "Joan Of Arc",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "45099",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 6,
+       "uri": "spotify:track:3qWmPF3gQy7vCdpjPfMRPp"
+      },
+      "uid": "f0c78d51b7da47b6b6a4"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 123615
+       },
+       "mediaType": "AUDIO",
+       "name": "Picasso’s Wife",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "49701",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 7,
+       "uri": "spotify:track:0I7Fs9O50LL0LU7vV3E3GC"
+      },
+      "uid": "cdc171bf8506d6c3d2f5"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 118700
+       },
+       "mediaType": "AUDIO",
+       "name": "The Side Effects Are Death",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "10303",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 8,
+       "uri": "spotify:track:1DipejXIUalkYYsDAtOeHe"
+      },
+      "uid": "8e5eb6722a265736bd5a"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 177081
+       },
+       "mediaType": "AUDIO",
+       "name": "Slip Away",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "64812",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 9,
+       "uri": "spotify:track:0d4ihgVKjcxcL9FLqJnOjo"
+      },
+      "uid": "0ba5a46ed33b0a22e6a1"
+     },
+     {
+      "track": {
+       "artists": {
+        "items": [
+         {
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "associationsV3": {
+        "audioAssociations": {
+         "totalCount": 0
+        },
+        "videoAssociations": {
+         "totalCount": 0
+        }
+       },
+       "contentRating": {
+        "label": "NONE"
+       },
+       "discNumber": 1,
+       "duration": {
+        "totalMilliseconds": 214868
+       },
+       "mediaType": "AUDIO",
+       "name": "Only Passing Through",
+       "playability": {
+        "playable": true
+       },
+       "playcount": "8975",
+       "relinkingInformation": null,
+       "saved": false,
+       "trackNumber": 10,
+       "uri": "spotify:track:3DXsVNnttilCdCjJZfPhub"
+      },
+      "uid": "f97d0b0f697424536dab"
+     }
+    ],
+    "totalCount": 10
+   }
+  }
+ }
+}

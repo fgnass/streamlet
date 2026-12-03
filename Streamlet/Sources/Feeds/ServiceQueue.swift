@@ -21,15 +21,20 @@ enum ServiceQueue {
     }
 
     static func supports(_ service: ServiceID) -> Bool {
-        service == .deezer
+        service == .deezer || service == .spotify
     }
 
     /// The ids that the service needs for a search result, in playing order.
     static func trackIDs(for result: ResolverCache.Result, service: ServiceID) -> [String] {
-        guard service == .deezer else { return [] }
+        let id: (URL) -> String?
+        switch service {
+        case .deezer: id = DeezerAdapter.trackID
+        case .spotify: id = SpotifyAdapter.trackURI
+        case .youtubeMusic: return []
+        }
         switch result {
-        case .track(let hit): return DeezerAdapter.trackID(hit.url).map { [$0] } ?? []
-        case .album(_, let tracks): return tracks.compactMap { DeezerAdapter.trackID($0.url) }
+        case .track(let hit): return id(hit.url).map { [$0] } ?? []
+        case .album(_, let tracks): return tracks.compactMap { id($0.url) }
         case .notFound: return []
         }
     }
@@ -41,10 +46,22 @@ enum ServiceQueue {
         guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
             throw QueueError.noPage
         }
-        let ids = trackIDs.filter { !$0.isEmpty && $0.count <= 20 && $0.allSatisfy(\.isNumber) }
+        let ids: [String]
+        let script: String
+        switch service {
+        case .deezer:
+            ids = trackIDs.filter { !$0.isEmpty && $0.count <= 20 && $0.allSatisfy(\.isNumber) }
+            script = deezerScript
+        case .spotify:
+            ids = trackIDs.filter { $0.hasPrefix("spotify:track:") && $0.count <= 40 }
+            script = "if (!window.__streamletSpotify) return { error: 'Reload the Spotify page.' };" +
+                "return await window.__streamletSpotify.addToQueue(ids);"
+        case .youtubeMusic:
+            throw QueueError.unsupported(service)
+        }
         guard !ids.isEmpty else { return 0 }
-        let value = try await webView.callAsyncJavaScript(deezerScript, arguments: ["ids": ids], in: nil, contentWorld: .page)
-        guard let result = value as? [String: Any] else { throw QueueError.page("Deezer did not answer.") }
+        let value = try await webView.callAsyncJavaScript(script, arguments: ["ids": ids], in: nil, contentWorld: .page)
+        guard let result = value as? [String: Any] else { throw QueueError.page("\(service.name) did not answer.") }
         if let message = PlayerState.validText(result["error"]) { throw QueueError.page(message) }
         return (result["added"] as? NSNumber)?.intValue ?? 0
     }

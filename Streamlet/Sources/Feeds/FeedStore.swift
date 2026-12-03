@@ -71,6 +71,13 @@ final class FeedStore: ObservableObject {
                               sendWhenFound: send)
         }
         entries += new
+        // Items that were in the list already go to the service queue too.
+        if send {
+            let items = Set(candidates.map(\.item))
+            for index in entries.indices where !entries[index].sent && items.contains(entries[index].item) {
+                entries[index].sendWhenFound = true
+            }
+        }
         saveQueue()
         resolvePending()
         sendReady()
@@ -178,15 +185,19 @@ final class FeedStore: ObservableObject {
         case .notFound: return .notFound
         case nil: break
         }
-        if Self.adapter(for: service) == nil { return .unsupported }
+        if adapter(for: service) == nil { return .unsupported }
         if resolvingID == entry.id { return .resolving }
         return failedIDs.contains(entry.id) ? .failed : .pending
     }
 
-    private static func adapter(for service: ServiceID) -> SearchAdapter? {
+    private func adapter(for service: ServiceID) -> SearchAdapter? {
         switch service {
         case .deezer: return DeezerAdapter()
-        case .youtubeMusic, .spotify: return nil
+        case .spotify:
+            // Spotify is searched in its open page, with the player's own queries.
+            let webView = serviceWebView
+            return SpotifyAdapter(client: SpotifyPage.Client { webView?() })
+        case .youtubeMusic: return nil
         }
     }
 
@@ -194,7 +205,7 @@ final class FeedStore: ObservableObject {
     func resolvePending() {
         guard resolveTask == nil else { return }
         resolveTask = Task { [weak self] in
-            while let self, let service = self.service, let adapter = Self.adapter(for: service),
+            while let self, let service = self.service, let adapter = self.adapter(for: service),
                   let entry = self.nextToResolve() {
                 self.resolvingID = entry.id
                 let result = await Self.resolve(entry.item, with: Resolver(adapter: adapter))
@@ -208,7 +219,7 @@ final class FeedStore: ObservableObject {
                     self.failedIDs.insert(entry.id)
                 }
                 self.sendReady()
-                // Deezer allows 50 requests in 5 seconds. A track takes up to four.
+                // Deezer allows 50 requests in 5 seconds. A track takes up to four searches.
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
             self?.resolveTask = nil

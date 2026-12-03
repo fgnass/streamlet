@@ -154,6 +154,9 @@ struct ServiceWebView: NSViewRepresentable {
             // Inject into all frames so we catch players living in iframes (e.g., Deezer)
             let ms = WKUserScript(source: MediaSessionBridge.mediaSessionObserverScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
             configuration.userContentController.addUserScript(ms)
+            // Spotify's search and queue for imported tracks (see SpotifyPage)
+            let spotify = WKUserScript(source: SpotifyPage.script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            configuration.userContentController.addUserScript(spotify)
         }
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {

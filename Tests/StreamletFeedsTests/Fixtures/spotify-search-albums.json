@@ -1,0 +1,858 @@
+{
+ "data": {
+  "searchV2": {
+   "albumsV2": {
+    "items": [
+     {
+      "__typename": "AlbumResponseWrapper",
+      "data": {
+       "__typename": "Album",
+       "artists": {
+        "items": [
+         {
+          "onPlatformReputationTrait": {
+           "verification": {
+            "aiPersona": null
+           }
+          },
+          "profile": {
+           "name": "Lael Neale"
+          },
+          "uri": "spotify:artist:7mi56yFiPlaLW2PtsZnoWF"
+         }
+        ]
+       },
+       "coverArt": {
+        "extractedColors": {
+         "colorDark": {
+          "hex": "#535353",
+          "isFallback": true
+         }
+        },
+        "sources": [
+         {
+          "height": 300,
+          "url": "https://i.scdn.co/image/ab67616d00001e025f9a63739e82407e39303777",
+          "width": 300
+         },
+         {
+          "height": 64,
+          "url": "https://i.scdn.co/image/ab67616d000048515f9a63739e82407e39303777",
+          "width": 64
+         },
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b2735f9a63739e82407e39303777",
+          "width": 640
+         }
+        ]
+       },
+       "date": {
+        "year": 2026
+       },
+       "isAlbumPreRelease": false,
+       "name": "As Killers Do",
+       "playability": {
+        "playable": true,
+        "reason": "PLAYABLE"
+       },
+       "preReleaseEndDateTime": null,
+       "type": "ALBUM",
+       "uri": "spotify:album:0QYXOxreBxzZZ6XduyDCtZ",
+       "visualIdentity": {
+        "squareCoverImage": {
+         "__typename": "VisualIdentityImage",
+         "extractedColorSet": {
+          "encoreBaseSetTextColor": {
+           "alpha": 255,
+           "blue": 187,
+           "green": 187,
+           "red": 187
+          },
+          "highContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 83,
+            "green": 83,
+            "red": 83
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 51,
+            "green": 51,
+            "red": 51
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 205,
+            "green": 205,
+            "red": 205
+           }
+          },
+          "higherContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 53,
+            "green": 53,
+            "red": 53
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 86,
+            "green": 86,
+            "red": 86
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 96,
+            "green": 215,
+            "red": 30
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 205,
+            "green": 205,
+            "red": 205
+           }
+          },
+          "minContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 83,
+            "green": 83,
+            "red": 83
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 51,
+            "green": 51,
+            "red": 51
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "__typename": "AlbumResponseWrapper",
+      "data": {
+       "__typename": "Album",
+       "artists": {
+        "items": [
+         {
+          "onPlatformReputationTrait": {
+           "verification": {
+            "aiPersona": null
+           }
+          },
+          "profile": {
+           "name": "Alkalexis The Bard"
+          },
+          "uri": "spotify:artist:40okj9COTUkq2FCR92yl4f"
+         }
+        ]
+       },
+       "coverArt": {
+        "extractedColors": {
+         "colorDark": {
+          "hex": "#BD5C1F",
+          "isFallback": false
+         }
+        },
+        "sources": [
+         {
+          "height": 300,
+          "url": "https://i.scdn.co/image/ab67616d00001e0208b730f57908619e10efe631",
+          "width": 300
+         },
+         {
+          "height": 64,
+          "url": "https://i.scdn.co/image/ab67616d0000485108b730f57908619e10efe631",
+          "width": 64
+         },
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b27308b730f57908619e10efe631",
+          "width": 640
+         }
+        ]
+       },
+       "date": {
+        "year": 2024
+       },
+       "isAlbumPreRelease": false,
+       "name": "Lei It be",
+       "playability": {
+        "playable": true,
+        "reason": "PLAYABLE"
+       },
+       "preReleaseEndDateTime": null,
+       "type": "EP",
+       "uri": "spotify:album:1OGFsfyBPjytgDku31aNyd",
+       "visualIdentity": {
+        "squareCoverImage": {
+         "__typename": "VisualIdentityImage",
+         "extractedColorSet": {
+          "encoreBaseSetTextColor": {
+           "alpha": 255,
+           "blue": 111,
+           "green": 165,
+           "red": 255
+          },
+          "highContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 48,
+            "red": 145
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 8,
+            "red": 97
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 154,
+            "green": 192,
+            "red": 255
+           }
+          },
+          "higherContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 10,
+            "red": 101
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 40,
+            "green": 55,
+            "red": 145
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 96,
+            "green": 215,
+            "red": 30
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 154,
+            "green": 192,
+            "red": 255
+           }
+          },
+          "minContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 32,
+            "green": 115,
+            "red": 242
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 88,
+            "red": 213
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "__typename": "AlbumResponseWrapper",
+      "data": {
+       "__typename": "Album",
+       "artists": {
+        "items": [
+         {
+          "onPlatformReputationTrait": {
+           "verification": {
+            "aiPersona": null
+           }
+          },
+          "profile": {
+           "name": "Vayne Carter"
+          },
+          "uri": "spotify:artist:0JHq594pUESMljCHjyMsqR"
+         }
+        ]
+       },
+       "coverArt": {
+        "extractedColors": {
+         "colorDark": {
+          "hex": "#767676",
+          "isFallback": false
+         }
+        },
+        "sources": [
+         {
+          "height": 300,
+          "url": "https://i.scdn.co/image/ab67616d00001e025377a98f1cc0c072e39c83ab",
+          "width": 300
+         },
+         {
+          "height": 64,
+          "url": "https://i.scdn.co/image/ab67616d000048515377a98f1cc0c072e39c83ab",
+          "width": 64
+         },
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b2735377a98f1cc0c072e39c83ab",
+          "width": 640
+         }
+        ]
+       },
+       "date": {
+        "year": 2025
+       },
+       "isAlbumPreRelease": false,
+       "name": "All Clicked",
+       "playability": {
+        "playable": true,
+        "reason": "PLAYABLE"
+       },
+       "preReleaseEndDateTime": null,
+       "type": "SINGLE",
+       "uri": "spotify:album:3DHbWLkX3WjGBbvhI9Xc2e",
+       "visualIdentity": {
+        "squareCoverImage": {
+         "__typename": "VisualIdentityImage",
+         "extractedColorSet": {
+          "encoreBaseSetTextColor": {
+           "alpha": 255,
+           "blue": 187,
+           "green": 187,
+           "red": 187
+          },
+          "highContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 83,
+            "green": 83,
+            "red": 83
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 51,
+            "green": 51,
+            "red": 51
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 205,
+            "green": 205,
+            "red": 205
+           }
+          },
+          "higherContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 53,
+            "green": 53,
+            "red": 53
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 86,
+            "green": 86,
+            "red": 86
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 96,
+            "green": 215,
+            "red": 30
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 205,
+            "green": 205,
+            "red": 205
+           }
+          },
+          "minContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 128,
+            "green": 128,
+            "red": 128
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 102,
+            "green": 102,
+            "red": 102
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "__typename": "AlbumResponseWrapper",
+      "data": {
+       "__typename": "Album",
+       "artists": {
+        "items": [
+         {
+          "onPlatformReputationTrait": {
+           "verification": {
+            "aiPersona": null
+           }
+          },
+          "profile": {
+           "name": "Lindy Sonoda"
+          },
+          "uri": "spotify:artist:3y6I11iHwJrIFwp0y9Fdmi"
+         }
+        ]
+       },
+       "coverArt": {
+        "extractedColors": {
+         "colorDark": {
+          "hex": "#8B743E",
+          "isFallback": false
+         }
+        },
+        "sources": [
+         {
+          "height": 300,
+          "url": "https://i.scdn.co/image/ab67616d00001e02c6c8e1b034edd3c560709a66",
+          "width": 300
+         },
+         {
+          "height": 64,
+          "url": "https://i.scdn.co/image/ab67616d00004851c6c8e1b034edd3c560709a66",
+          "width": 64
+         },
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b273c6c8e1b034edd3c560709a66",
+          "width": 640
+         }
+        ]
+       },
+       "date": {
+        "year": 2025
+       },
+       "isAlbumPreRelease": false,
+       "name": "Kila",
+       "playability": {
+        "playable": true,
+        "reason": "PLAYABLE"
+       },
+       "preReleaseEndDateTime": null,
+       "type": "SINGLE",
+       "uri": "spotify:album:5TJlFzZIdsM5JHKNB51RLe",
+       "visualIdentity": {
+        "squareCoverImage": {
+         "__typename": "VisualIdentityImage",
+         "extractedColorSet": {
+          "encoreBaseSetTextColor": {
+           "alpha": 255,
+           "blue": 127,
+           "green": 184,
+           "red": 210
+          },
+          "highContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 20,
+            "green": 80,
+            "red": 103
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 46,
+            "red": 68
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 145,
+            "green": 203,
+            "red": 229
+           }
+          },
+          "higherContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 0,
+            "green": 49,
+            "red": 71
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 39,
+            "green": 82,
+            "red": 105
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 96,
+            "green": 215,
+            "red": 30
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 145,
+            "green": 203,
+            "red": 229
+           }
+          },
+          "minContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 64,
+            "green": 120,
+            "red": 144
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 36,
+            "green": 93,
+            "red": 116
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "__typename": "AlbumResponseWrapper",
+      "data": {
+       "__typename": "Album",
+       "artists": {
+        "items": [
+         {
+          "onPlatformReputationTrait": {
+           "verification": {
+            "aiPersona": null
+           }
+          },
+          "profile": {
+           "name": "Esarl White Oase"
+          },
+          "uri": "spotify:artist:2opTy16r1NsT8KfaSItId5"
+         }
+        ]
+       },
+       "coverArt": {
+        "extractedColors": {
+         "colorDark": {
+          "hex": "#71796D",
+          "isFallback": false
+         }
+        },
+        "sources": [
+         {
+          "height": 300,
+          "url": "https://i.scdn.co/image/ab67616d00001e02f8433d2e04e1b02dbfc96ac3",
+          "width": 300
+         },
+         {
+          "height": 64,
+          "url": "https://i.scdn.co/image/ab67616d00004851f8433d2e04e1b02dbfc96ac3",
+          "width": 64
+         },
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b273f8433d2e04e1b02dbfc96ac3",
+          "width": 640
+         }
+        ]
+       },
+       "date": {
+        "year": 2023
+       },
+       "isAlbumPreRelease": false,
+       "name": "White Thunder, Vol. 1",
+       "playability": {
+        "playable": true,
+        "reason": "PLAYABLE"
+       },
+       "preReleaseEndDateTime": null,
+       "type": "ALBUM",
+       "uri": "spotify:album:7wf73149F98QpQLwJLzAmV",
+       "visualIdentity": {
+        "squareCoverImage": {
+         "__typename": "VisualIdentityImage",
+         "extractedColorSet": {
+          "encoreBaseSetTextColor": {
+           "alpha": 255,
+           "blue": 216,
+           "green": 240,
+           "red": 224
+          },
+          "highContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 67,
+            "green": 87,
+            "red": 74
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 36,
+            "green": 54,
+            "red": 42
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 187,
+            "green": 210,
+            "red": 194
+           }
+          },
+          "higherContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 38,
+            "green": 57,
+            "red": 44
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 70,
+            "green": 90,
+            "red": 77
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 96,
+            "green": 215,
+            "red": 30
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 187,
+            "green": 210,
+            "red": 194
+           }
+          },
+          "minContrast": {
+           "backgroundBase": {
+            "alpha": 255,
+            "blue": 135,
+            "green": 157,
+            "red": 143
+           },
+           "backgroundTintedBase": {
+            "alpha": 255,
+            "blue": 111,
+            "green": 133,
+            "red": 118
+           },
+           "textBase": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textBrightAccent": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           },
+           "textSubdued": {
+            "alpha": 255,
+            "blue": 255,
+            "green": 255,
+            "red": 255
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ],
+    "pagingInfo": {
+     "limit": 5,
+     "nextOffset": 5
+    },
+    "totalCount": 101
+   },
+   "query": "Lael Neale As Killers Do"
+  }
+ },
+ "extensions": {
+  "requestIds": {
+   "/searchV2": {
+    "search-api": "0c967326-d1b7-ebcc-6d86-d6d509e7da11/Q3Zp"
+   }
+  }
+ }
+}

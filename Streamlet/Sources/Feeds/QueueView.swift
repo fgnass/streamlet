@@ -61,7 +61,7 @@ final class ImportModel: ObservableObject {
         let added = store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle),
                               send: send).count
         let skipped = preview.candidates.count - added
-        error = skipped > 0 ? "\(skipped) of the tracks were in the list already." : nil
+        error = skipped > 0 && !send ? "\(skipped) of the tracks were in the list already." : nil
         self.preview = nil
         urlText = ""
     }
