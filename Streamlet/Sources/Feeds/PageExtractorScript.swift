@@ -206,8 +206,19 @@ enum PageExtractorScript {
             function holdsCard(el) {
                 return labeledElements.length > 0 && labeledElements.some(function(x) { return x !== el && el.contains(x); });
             }
+            // The footer, header and menu of the whole site, also when they are plain elements:
+            // a landmark role, or a class or id such as "GlobalFooter", "site-header" or "navbar".
+            // A footer in a card ("MediaCard-footer") stays, and so does a plain "header": blog
+            // posts often put their title in one.
+            const landmarkRoles = /^(contentinfo|navigation|banner|complementary)$/i;
+            const siteParts = /^((global|site|page|main|app|layout|top|bottom)?(footer|nav|navbar|navigation|menu)|(global|site|page|main|app|layout|top)header)$/;
+            function siteChrome(el) {
+                if (landmarkRoles.test(el.getAttribute('role') || '')) return true;
+                const names = ((el.getAttribute('class') || '') + ' ' + (el.id || '')).split(/\s+/);
+                return names.some(function(n) { return siteParts.test(n.toLowerCase().replace(/[-_]/g, '')); });
+            }
             function walk(el, depth) {
-                if (depth > 60 || budget <= 0 || skip.test(el.tagName) || hidden(el)) return;
+                if (depth > 60 || budget <= 0 || skip.test(el.tagName) || hidden(el) || (depth > 0 && siteChrome(el))) return;
                 if (labeled.has(el)) { parts.push(labeled.get(el)); return; }
                 if (partners.has(el)) return;
                 if (el.tagName === 'IFRAME') { linksIn(el); return; }
@@ -232,7 +243,7 @@ enum PageExtractorScript {
                     if (blocks.test(node.tagName) || labeled.has(node) || partners.has(node) || holdsCard(node)) {
                         flush(); walk(node, depth + 1); return;
                     }
-                    if (skip.test(node.tagName) || hidden(node)) return;
+                    if (skip.test(node.tagName) || hidden(node) || siteChrome(node)) return;
                     inline += node.innerText || '';
                     inlineLinks.push(node);
                 });
