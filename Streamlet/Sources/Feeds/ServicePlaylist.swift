@@ -1,0 +1,95 @@
+import Foundation
+import StreamletFeeds
+import WebKit
+
+/// Adds tracks to a playlist named "Streamlet" in the user's account. Unlike the queue of
+/// the web player, a playlist is also on the user's other devices. Streamlet makes the
+/// playlist (private) when it is not there, and adds only tracks that are not in it yet.
+@MainActor
+enum ServicePlaylist {
+    static let title = "Streamlet"
+
+    static func supports(_ service: ServiceID) -> Bool {
+        service == .deezer
+    }
+
+    /// The playlist that Streamlet used last time. When the user deletes or renames it,
+    /// Streamlet looks for one with the title, and else makes a new one.
+    private static func savedID(for service: ServiceID) -> String? {
+        UserDefaults.standard.string(forKey: "streamletPlaylist." + service.rawValue)
+    }
+
+    private static func save(_ id: String, for service: ServiceID) {
+        UserDefaults.standard.set(id, forKey: "streamletPlaylist." + service.rawValue)
+    }
+
+    /// Returns the number of tracks that went into the playlist.
+    @discardableResult
+    static func add(_ trackIDs: [String], service: ServiceID, in webView: WKWebView?) async throws -> Int {
+        guard supports(service) else { throw ServiceQueue.QueueError.unsupported(service) }
+        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
+            throw ServiceQueue.QueueError.noPage
+        }
+        let ids = trackIDs.filter { !$0.isEmpty && $0.count <= 20 && $0.allSatisfy(\.isNumber) }
+        guard !ids.isEmpty else { return 0 }
+        let value = try await webView.callAsyncJavaScript(
+            deezerScript,
+            arguments: ["ids": ids, "savedID": savedID(for: service) ?? "", "title": title],
+            in: nil, contentWorld: .page)
+        guard let result = value as? [String: Any] else { throw ServiceQueue.QueueError.page("\(service.name) did not answer.") }
+        if let message = PlayerState.validText(result["error"]) { throw ServiceQueue.QueueError.page(message) }
+        if let id = result["playlist"] as? String, !id.isEmpty, id.count <= 30 { save(id, for: service) }
+        return (result["added"] as? NSNumber)?.intValue ?? 0
+    }
+
+    /// Deezer's own gateway, as its web player uses it: the user's playlists, a new
+    /// playlist, its songs, and new songs at its end.
+    private static let deezerScript = #"""
+    async function gateway(method, body, token) {
+        const response = await fetch('/ajax/gw-light.php?method=' + method + '&input=3&api_version=1.0&api_token=' +
+            encodeURIComponent(token), { method: 'POST', credentials: 'include', body: JSON.stringify(body) });
+        if (!response.ok) throw new Error('Deezer answered with HTTP ' + response.status);
+        const answer = await response.json();
+        const error = answer && answer.error && Object.values(answer.error)[0];
+        if (error) throw new Error(String(error));
+        return answer.results;
+    }
+    try {
+        const user = (await gateway('deezer.getUserData', {}, '')) || {};
+        const userID = String(user.USER && user.USER.USER_ID || '');
+        if (!user.checkForm || !(Number(userID) > 0)) return { error: 'Sign in to Deezer first.' };
+        const token = user.checkForm;
+
+        // The playlist from last time, else one of the user's own with the title.
+        const profile = await gateway('deezer.pageProfile', { USER_ID: userID, tab: 'playlists', nb: 2000 }, token);
+        const own = ((profile && profile.TAB && profile.TAB.playlists && profile.TAB.playlists.data) || [])
+            .filter(function(p) { return String(p.PARENT_USER_ID) === userID; });
+        let playlist = own.find(function(p) { return savedID && String(p.PLAYLIST_ID) === savedID; })
+            || own.find(function(p) { return p.TITLE === title; });
+        let playlistID = playlist ? String(playlist.PLAYLIST_ID) : '';
+        if (!playlistID) {
+            playlistID = String(await gateway('playlist.create', {
+                title: title, description: 'Tracks that Streamlet imported from web pages', status: 1, songs: []
+            }, token));
+        }
+
+        // Deezer refuses a song that is in the playlist already, so those are left out.
+        const present = new Set();
+        for (let start = 0; start < 10000; start += 2000) {
+            const page = await gateway('playlist.getSongs', { playlist_id: playlistID, start: start, nb: 2000 }, token);
+            const data = (page && page.data) || [];
+            data.forEach(function(s) { present.add(String(s.SNG_ID)); });
+            if (data.length < 2000) break;
+        }
+        const missing = Array.from(new Set(ids)).filter(function(id) { return !present.has(id); });
+        for (let i = 0; i < missing.length; i += 100) {
+            await gateway('playlist.addSongs', {
+                playlist_id: playlistID, songs: missing.slice(i, i + 100).map(function(id) { return [id, 0]; }), offset: -1
+            }, token);
+        }
+        return { playlist: playlistID, added: missing.length };
+    } catch (e) {
+        return { error: 'The Streamlet playlist: ' + String(e && e.message || e) };
+    }
+    """#
+}

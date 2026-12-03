@@ -63,13 +63,16 @@ for the artists and titles of their tracks (youtube.com, open.spotify.com,
 bandcamp.com, api.deezer.com), without cookies. To find the tracks in the open
 service, it sends their artists and titles to that service, for example to
 api.deezer.com. It does this already while it shows the tracks of a page, before
-you add them. To show which services you are signed in to, Streamlet looks at the
+you add them. Then it adds them to the queue of the service's player in the open
+page. When you choose "Queue + Playlist" (Deezer only), it also adds them to a
+private playlist "Streamlet" in your account, so they are on your other devices
+too. Streamlet makes this playlist when it is not there, and changes no other
+playlist. To show which services you are signed in to, Streamlet looks at the
 names of the sign-in cookies in its own web data (for example `arl` for Deezer). It
 never reads their values. Pages that you save as sources are read again in the
 hidden web view when you open the import window and their last reading is older
 than 30 minutes, never in the background. Streamlet also loads the icons of these
-sites from the sites themselves. Then it adds them to
-the queue of the service's player in the open page. The import window shows the
+sites from the sites themselves. The import window shows the
 covers of the found tracks from the image servers of that service (for example
 cdn-images.dzcdn.net, i.scdn.co or googleusercontent.com). The imported tracks
 and the search results stay in `~/Library/Application Support/Streamlet`.

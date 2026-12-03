@@ -251,6 +251,7 @@ private struct PreviewList: View {
                 if preview.candidates.contains(where: { $0.item.isAlbum }) {
                     AlbumSelectionPicker(store: store)
                 }
+                PlaylistPicker(store: store)
                 Spacer()
                 Button(previewIsAdded ? "Close" : "Cancel") { model.cancel() }
                     .buttonStyle(PillButtonStyle(kind: .plain))
@@ -314,6 +315,30 @@ private struct AlbumSelectionPicker: View {
         case .all: return "All Tracks"
         case .mostPlayed: return "Top Track"
         case .twoMostPlayed: return "Top 2 Tracks"
+        }
+    }
+}
+
+/// Where the tracks go: only into the queue of the web player, or also into the
+/// "Streamlet" playlist, which is on the user's phone too.
+private struct PlaylistPicker: View {
+    @ObservedObject var store: FeedStore
+
+    var body: some View {
+        if store.canAddToPlaylist {
+            Menu {
+                Picker("Add To", selection: $store.addsToPlaylist) {
+                    Text("Queue Only").tag(false)
+                    Text("Queue and “\(ServicePlaylist.title)” Playlist").tag(true)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Text(store.addsToPlaylist ? "Queue + Playlist" : "Queue Only")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .tint(Look.muted)
+            .help("The queue is only in this player. The “\(ServicePlaylist.title)” playlist is on your phone too: Streamlet makes it when it is not there.")
         }
     }
 }
@@ -916,6 +941,7 @@ private struct SourceItemsView: View {
             if allRows.contains(where: { $0.candidate.item.isAlbum }) {
                 AlbumSelectionPicker(store: store)
             }
+            PlaylistPicker(store: store)
             Spacer()
             Button(primaryTitle) { add(targetIDs) }
                 .buttonStyle(PillButtonStyle())

@@ -28,6 +28,12 @@ final class FeedStore: ObservableObject {
     /// The last problem when tracks went to the service, for the window to show.
     @Published var sendError: String?
     /// Which tracks of an album go to the queue. Saved in the user defaults.
+    /// The tracks go also into the "Streamlet" playlist, where the service supports it.
+    @Published var addsToPlaylist = UserDefaults.standard.bool(forKey: "addsToPlaylist") {
+        didSet { UserDefaults.standard.set(addsToPlaylist, forKey: "addsToPlaylist") }
+    }
+    var canAddToPlaylist: Bool { service.map(ServicePlaylist.supports) ?? false }
+
     @Published var albumSelection: AlbumSelection {
         didSet { UserDefaults.standard.set(albumSelection.rawValue, forKey: "albumSelection") }
     }
@@ -174,6 +180,11 @@ final class FeedStore: ObservableObject {
             guard let self else { return }
             do {
                 if !ids.isEmpty {
+                    // The playlist first: it takes tracks also when the player is not ready
+                    // for its queue. Tracks that are in it already are left out.
+                    if self.addsToPlaylist, ServicePlaylist.supports(service) {
+                        try await ServicePlaylist.add(ids, service: service, in: self.serviceWebView?())
+                    }
                     _ = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
                 }
                 self.finishSending(sending, to: service, sent: true)
