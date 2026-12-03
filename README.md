@@ -63,8 +63,10 @@ for the artists and titles of their tracks (youtube.com, open.spotify.com,
 bandcamp.com, api.deezer.com), without cookies. To find the tracks in the open
 service, it sends their artists
 and titles to that service, for example to api.deezer.com. Then it adds them to
-the queue of the service's player in the open page. The list of imported tracks
-and the search results stay in `~/Library/Application Support/Streamlet`.
+the queue of the service's player in the open page. The import window shows the
+covers of the found tracks from the image servers of that service (for example
+cdn-images.dzcdn.net, i.scdn.co or googleusercontent.com). The list of imported
+tracks and the search results stay in `~/Library/Application Support/Streamlet`.
 
 To sign out of all services: menu bar item → right-click → Clear Website Data….
 

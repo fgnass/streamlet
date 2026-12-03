@@ -87,8 +87,11 @@ public struct DeezerAdapter: SearchAdapter {
             struct Artist: Decodable { let name: String }
             let title: String
             let link: String
+            struct Album: Decodable { let cover_medium: String? }
             let artist: Artist
             let rank: Int?
+            /// Not in the tracks of an album
+            let album: Album?
         }
         let data: [Track]
     }
@@ -100,6 +103,7 @@ public struct DeezerAdapter: SearchAdapter {
             let title: String
             let link: String
             let artist: Artist
+            let cover_medium: String?
         }
         let data: [Album]
     }
@@ -133,7 +137,8 @@ public struct DeezerAdapter: SearchAdapter {
         guard let list = try? JSONDecoder().decode(TrackList.self, from: data) else { return [] }
         return list.data.compactMap { track in
             guard let url = deezerURL(track.link) else { return nil }
-            return SearchHit(artists: [track.artist.name], title: track.title, url: url, plays: track.rank)
+            return SearchHit(artists: [track.artist.name], title: track.title, url: url, plays: track.rank,
+                             artwork: Artwork.url(track.album?.cover_medium))
         }
     }
 
@@ -141,7 +146,8 @@ public struct DeezerAdapter: SearchAdapter {
         guard let list = try? JSONDecoder().decode(AlbumList.self, from: data) else { return [] }
         return list.data.compactMap { album in
             guard let url = deezerURL(album.link) else { return nil }
-            return AlbumHit(artists: [album.artist.name], title: album.title, url: url, id: String(album.id))
+            return AlbumHit(artists: [album.artist.name], title: album.title, url: url, id: String(album.id),
+                            artwork: Artwork.url(album.cover_medium))
         }
     }
 

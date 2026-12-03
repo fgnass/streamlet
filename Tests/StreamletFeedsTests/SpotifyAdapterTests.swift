@@ -27,6 +27,8 @@ final class SpotifyAdapterTests: XCTestCase {
         // Spotify writes the version after a dash
         XCTAssertEqual(hit?.title, "La La Tune - A-Trak Remix")
         XCTAssertEqual(hit?.url.host, "open.spotify.com")
+        // The 300 pixel cover: the smallest one that is large enough
+        XCTAssertEqual(hit?.artwork?.host, "i.scdn.co")
         XCTAssertEqual(hit.flatMap { SpotifyAdapter.trackURI($0.url) }?.hasPrefix("spotify:track:"), true)
         let variables = try XCTUnwrap(client.queries.first?.variables)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(variables.utf8)) as? [String: Any])
@@ -38,6 +40,7 @@ final class SpotifyAdapterTests: XCTestCase {
         let resolver = Resolver(adapter: SpotifyAdapter(client: client))
         let result = try await resolver.resolveAlbum(AlbumRef(artists: ["Lael Neale"], title: "As Killers Do"))
         XCTAssertEqual(result?.album.id, "0QYXOxreBxzZZ6XduyDCtZ")
+        XCTAssertEqual(result?.album.artwork?.host, "i.scdn.co")
         XCTAssertEqual(result?.tracks.count, 10)
         XCTAssertEqual(result?.tracks.first?.title, "I Wanna Be Unwound")
         XCTAssertEqual(result?.tracks.first?.plays, 18298)

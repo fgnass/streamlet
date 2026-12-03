@@ -23,6 +23,7 @@ final class ResolverTests: XCTestCase {
         let hit = try await resolver.resolveTrack([ref])
         XCTAssertEqual(hit?.title, "La La Tune (A-Trak Remix)")
         XCTAssertEqual(hit?.url.absoluteString.hasPrefix("https://www.deezer.com/track/"), true)
+        XCTAssertEqual(hit?.artwork?.host, "cdn-images.dzcdn.net")
         // The remix name is part of the query, "Remix" alone is not soft
         let query = URLComponents(url: try XCTUnwrap(client.requests.first), resolvingAgainstBaseURL: false)?
             .queryItems?.first { $0.name == "q" }?.value
@@ -74,7 +75,7 @@ final class ResolverTests: XCTestCase {
         XCTAssertEqual(AlbumSelection.mostPlayed.tracks(of: []), [])
     }
 
-    func testCacheUpgradeDropsAlbums() throws {
+    func testCacheUpgrade() throws {
         let hit = SearchHit(artists: ["Foo"], title: "Bar", url: URL(string: "https://www.deezer.com/track/1")!)
         let album = AlbumHit(artists: ["Foo"], title: "Baz", url: URL(string: "https://www.deezer.com/album/2")!, id: "2")
         let track = QueueItem.track([TrackRef(artists: ["Foo"], title: "Bar")])
@@ -82,15 +83,28 @@ final class ResolverTests: XCTestCase {
         var cache = ResolverCache()
         cache.store(.track(hit), for: track, service: .deezer)
         cache.store(.album(album, tracks: [hit]), for: albumItem, service: .deezer)
+        let missing = QueueItem.track([TrackRef(artists: ["Nobody"], title: "Nothing")])
+        cache.store(.notFound, for: missing, service: .deezer)
         XCTAssertFalse(cache.upgrade())
-        // A cache from before version 2 has no "version"
+        // A cache from before version 2 has no "version". Results without play counts and
+        // covers are searched again; "not found" stays.
         var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(cache)) as! [String: Any]
         json["version"] = nil
         var old = try JSONDecoder().decode(ResolverCache.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertTrue(old.upgrade())
-        XCTAssertEqual(old.result(for: track, service: .deezer), .track(hit))
+        XCTAssertNil(old.result(for: track, service: .deezer))
         XCTAssertNil(old.result(for: albumItem, service: .deezer))
+        XCTAssertEqual(old.result(for: missing, service: .deezer), .notFound)
         XCTAssertFalse(old.upgrade())
+    }
+
+    func testArtworkHosts() {
+        XCTAssertNotNil(Artwork.url("https://lh3.googleusercontent.com/abc=w120-h120"))
+        XCTAssertNil(Artwork.url("http://i.scdn.co/image/abc"))
+        XCTAssertNil(Artwork.url("https://example.com/cover.jpg"))
+        XCTAssertNil(Artwork.url("https://scdn.co.example.com/cover.jpg"))
+        XCTAssertEqual(Artwork.best([("https://i.scdn.co/640", 640), ("https://i.scdn.co/64", 64), ("https://i.scdn.co/300", 300)])?.path, "/300")
+        XCTAssertEqual(Artwork.best([("https://i.scdn.co/64", 64), ("https://i.scdn.co/60", 60)])?.path, "/64")
     }
 
     func testCache() {

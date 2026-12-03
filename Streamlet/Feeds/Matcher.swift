@@ -9,12 +9,34 @@ public struct SearchHit: Codable, Hashable {
     /// How often the track was played, or the service's own rank for it. Only tracks of
     /// the same album and service are compared.
     public var plays: Int?
+    /// The cover of the track's album
+    public var artwork: URL?
 
-    public init(artists: [String], title: String, url: URL, plays: Int? = nil) {
+    public init(artists: [String], title: String, url: URL, plays: Int? = nil, artwork: URL? = nil) {
         self.artists = artists
         self.title = title
         self.url = url
         self.plays = plays
+        self.artwork = artwork
+    }
+}
+
+/// Covers come from the image servers of the services only.
+public enum Artwork {
+    private static let hosts = ["dzcdn.net", "scdn.co", "spotifycdn.com", "googleusercontent.com", "ytimg.com"]
+
+    public static func url(_ text: String?) -> URL? {
+        guard let text, text.count < 2000, let url = URL(string: text), url.scheme == "https",
+              let host = url.host?.lowercased(),
+              hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return nil }
+        return url
+    }
+
+    /// The smallest image that is at least `size` pixels wide, or the largest one.
+    static func best(_ images: [(url: String, width: Int?)], size: Int = 100) -> URL? {
+        let sorted = images.sorted { ($0.width ?? 0) < ($1.width ?? 0) }
+        let image = sorted.first { ($0.width ?? 0) >= size } ?? sorted.last
+        return url(image?.url)
     }
 }
 
@@ -47,12 +69,14 @@ public struct AlbumHit: Codable, Hashable {
     public var url: URL
     /// The service's own id, to get the tracks.
     public var id: String
+    public var artwork: URL?
 
-    public init(artists: [String], title: String, url: URL, id: String) {
+    public init(artists: [String], title: String, url: URL, id: String, artwork: URL? = nil) {
         self.artists = artists
         self.title = title
         self.url = url
         self.id = id
+        self.artwork = artwork
     }
 }
 

@@ -48,6 +48,7 @@ public struct YouTubeMusicAdapter: SearchAdapter {
         var columns: [[[String: Any]]]
         var videoID: String?
         var browseID: String?
+        var artwork: URL?
 
         func text(_ column: Int) -> String {
             guard column < columns.count else { return "" }
@@ -101,7 +102,10 @@ public struct YouTubeMusicAdapter: SearchAdapter {
         }
         let videoID = (renderer["playlistItemData"] as? [String: Any])?["videoId"] as? String
         let browseID = ((renderer["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any])?["browseId"] as? String
-        return Row(columns: columns, videoID: videoID, browseID: browseID)
+        let thumbnails = (((renderer["thumbnail"] as? [String: Any])?["musicThumbnailRenderer"] as? [String: Any])?["thumbnail"]
+            as? [String: Any])?["thumbnails"] as? [[String: Any]] ?? []
+        let artwork = Artwork.best(thumbnails.compactMap { t in (t["url"] as? String).map { ($0, t["width"] as? Int) } })
+        return Row(columns: columns, videoID: videoID, browseID: browseID, artwork: artwork)
     }
 
     static func tracks(from data: Data, defaultArtists: [String] = []) -> [SearchHit] {
@@ -109,7 +113,8 @@ public struct YouTubeMusicAdapter: SearchAdapter {
             guard let id = row.videoID, isID(id), let url = URL(string: "https://music.youtube.com/watch?v=\(id)") else { return nil }
             let artists = row.artists
             let plays = row.columns.indices.dropFirst().lazy.compactMap { playCount(row.text($0)) }.first
-            return SearchHit(artists: artists.isEmpty ? defaultArtists : artists, title: row.text(0), url: url, plays: plays)
+            return SearchHit(artists: artists.isEmpty ? defaultArtists : artists, title: row.text(0), url: url, plays: plays,
+                             artwork: row.artwork)
         }
     }
 
@@ -136,7 +141,7 @@ public struct YouTubeMusicAdapter: SearchAdapter {
             guard let id = row.browseID, id.hasPrefix("MPREb_"), id.count <= 40,
                   id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }),
                   let url = URL(string: "https://music.youtube.com/browse/\(id)") else { return nil }
-            return AlbumHit(artists: row.artists, title: row.text(0), url: url, id: id)
+            return AlbumHit(artists: row.artists, title: row.text(0), url: url, id: id, artwork: row.artwork)
         }
     }
 

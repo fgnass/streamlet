@@ -23,15 +23,18 @@ public struct ResolverCache: Codable, Equatable {
     private var version: Int?
 
     public init() {
-        version = 2
+        version = Self.currentVersion
     }
 
-    /// Version 2 knows how often the tracks of an album were played. Albums from older
-    /// caches are searched again. Returns true when the cache changed.
+    /// Version 2 knows how often the tracks of an album were played, version 3 has covers.
+    static let currentVersion = 3
+
+    /// Results from older caches are searched again; "not found" stays. Returns true when
+    /// the cache changed.
     public mutating func upgrade() -> Bool {
-        guard version ?? 1 < 2 else { return false }
-        entries = entries.filter { if case .album = $0.value.result { return false } else { return true } }
-        version = 2
+        guard version ?? 1 < Self.currentVersion else { return false }
+        entries = entries.filter { $0.value.result == .notFound }
+        version = Self.currentVersion
         return true
     }
 

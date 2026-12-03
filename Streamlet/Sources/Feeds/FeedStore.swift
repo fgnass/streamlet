@@ -199,6 +199,16 @@ final class FeedStore: ObservableObject {
         return cache.result(for: entry.item, service: service)
     }
 
+    /// The cover that the open service has for the entry.
+    func artwork(of entry: QueueEntry) -> URL? {
+        guard let service else { return nil }
+        switch cache.result(for: entry.item, service: service) {
+        case .track(let hit): return hit.artwork
+        case .album(let album, let tracks): return album.artwork ?? tracks.first?.artwork
+        case .notFound, nil: return nil
+        }
+    }
+
     func state(of entry: QueueEntry) -> ResolveState {
         guard let service else { return .unsupported }
         switch result(of: entry, service: service) {

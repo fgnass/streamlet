@@ -66,6 +66,17 @@ public struct SpotifyAdapter: SearchAdapter {
 
     private struct Playability: Decodable { let playable: Bool }
 
+    private struct CoverArt: Decodable {
+        struct Source: Decodable {
+            let url: String
+            let width: Int?
+        }
+        let sources: [Source]
+        var best: URL? { Artwork.best(sources.map { ($0.url, $0.width) }) }
+    }
+
+    private struct AlbumOfTrack: Decodable { let coverArt: CoverArt? }
+
     private struct Track: Decodable {
         let name: String
         let uri: String
@@ -73,6 +84,8 @@ public struct SpotifyAdapter: SearchAdapter {
         let playability: Playability?
         /// Only in album answers, as text: "18298"
         let playcount: String?
+        /// Only in search answers
+        let albumOfTrack: AlbumOfTrack?
     }
 
     private struct TrackSearch: Decodable {
@@ -93,6 +106,7 @@ public struct SpotifyAdapter: SearchAdapter {
             let name: String
             let uri: String
             let artists: Artists
+            let coverArt: CoverArt?
         }
         let data: Data
     }
@@ -116,7 +130,7 @@ public struct SpotifyAdapter: SearchAdapter {
         return answer.data.searchV2.albumsV2.items.compactMap { item in
             guard let album = item.data, let id = id(album.uri, kind: "album"),
                   let url = URL(string: "https://open.spotify.com/album/\(id)") else { return nil }
-            return AlbumHit(artists: album.artists.names, title: album.name, url: url, id: id)
+            return AlbumHit(artists: album.artists.names, title: album.name, url: url, id: id, artwork: album.coverArt?.best)
         }
     }
 
@@ -128,7 +142,8 @@ public struct SpotifyAdapter: SearchAdapter {
     private static func hit(_ track: Track) -> SearchHit? {
         guard track.playability?.playable != false, let id = id(track.uri, kind: "track"),
               let url = URL(string: "https://open.spotify.com/track/\(id)") else { return nil }
-        return SearchHit(artists: track.artists.names, title: track.name, url: url, plays: track.playcount.flatMap { Int($0) })
+        return SearchHit(artists: track.artists.names, title: track.name, url: url, plays: track.playcount.flatMap { Int($0) },
+                         artwork: track.albumOfTrack?.coverArt?.best)
     }
 
     /// "spotify:track:ID" gives "ID". Spotify ids are 22 letters and digits.
