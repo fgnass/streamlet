@@ -163,6 +163,8 @@ final class DebugBridge {
         case ("GET", "/feeds"): return feeds()
         case ("POST", "/service"): return openService(String(decoding: request.body, as: UTF8.self))
         case ("GET", "/logins"): return .json(await ServiceLogin.signedIn().map(\.rawValue).sorted())
+        case ("GET", "/sources"): return sourcesState()
+        case ("POST", "/source"): return addSource(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/chooser"): return showChooser()
         case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/send"): return sendEntries(String(decoding: request.body, as: UTF8.self))
@@ -197,6 +199,25 @@ final class DebugBridge {
         return .json(["ok": true])
     }
 
+    private func sourcesState() -> Response {
+        let store = SourceStore.shared
+        return .json(store.sources.map { source -> [String: Any] in
+            ["id": source.id.uuidString, "url": source.url.absoluteString, "title": source.title ?? "",
+             "items": source.items.count, "new": source.newItems.count,
+             "loading": store.loadingID == source.id, "error": store.errors[source.id] ?? ""]
+        })
+    }
+
+    /// Saves a page as a source and shows it in the import window.
+    private func addSource(_ text: String) -> Response {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme == "https",
+              let app else { return .error("need an https URL") }
+        let id = SourceStore.shared.add(url, title: nil)
+        app.openQueue()
+        app.importModel.pane = .source(id)
+        return .json(["id": id.uuidString, "window": app.queueWindow?.windowNumber ?? 0])
+    }
+
     /// Shows the service chooser. Returns the window number for `screencapture -l`.
     private func showChooser() -> Response {
         guard let app else { return .error("no app") }
@@ -210,7 +231,11 @@ final class DebugBridge {
         guard let app else { return .error("no app") }
         app.openQueue()
         let link = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !link.isEmpty {
+        if link == "pane:allNew" {
+            app.importModel.pane = .allNew
+        } else if link == "pane:list" {
+            app.importModel.pane = .list
+        } else if !link.isEmpty {
             app.importModel.urlText = link
             app.importModel.load()
         }
