@@ -303,7 +303,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         showInDock()
         if queueWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
+                contentRect: NSRect(x: 0, y: 0, width: 780, height: 600),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
                 defer: false
@@ -314,9 +314,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = true
             window.backgroundColor = Theme.panelNS
-            window.contentView = NSHostingView(rootView: QueueView(store: FeedStore.shared, model: importModel))
+            window.contentView = NSHostingView(rootView: QueueView(store: FeedStore.shared, model: importModel, sources: SourceStore.shared))
             window.setFrameAutosaveName("StreamletTrackQueue")
             if !window.setFrameUsingName("StreamletTrackQueue") { window.center() }
+            // The window has a sidebar now: older saved sizes are too small.
+            if window.frame.width < 760 {
+                window.setContentSize(NSSize(width: 780, height: max(window.contentLayoutRect.height, 600)))
+            }
             window.delegate = self
             queueWindow = window
         }

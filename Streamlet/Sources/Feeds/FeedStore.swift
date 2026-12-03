@@ -31,16 +31,17 @@ final class FeedStore: ObservableObject {
     @Published var albumSelection: AlbumSelection {
         didSet { UserDefaults.standard.set(albumSelection.rawValue, forKey: "albumSelection") }
     }
-    /// The items of the preview. They are searched after the entries that wait for the
-    /// queue, so the preview shows covers and the items are found when they are added.
-    @Published var previewItems: [QueueItem] = [] {
+    /// Items that the window shows outside the list: the preview or a source. They are
+    /// searched after the entries that wait for the queue, so they show covers and are
+    /// found when they are added.
+    @Published var shownItems: [QueueItem] = [] {
         didSet {
-            guard previewItems != oldValue else { return }
-            failedPreviewItems = []
+            guard shownItems != oldValue else { return }
+            failedShownItems = []
             resolvePending()
         }
     }
-    private var failedPreviewItems = Set<QueueItem>()
+    private var failedShownItems = Set<QueueItem>()
     /// Failed searches per item. A search fails also while the page of the service still
     /// starts, so it is tried a few times before the item counts as failed.
     private var failures: [QueueItem: Int] = [:]
@@ -287,7 +288,7 @@ final class FeedStore: ObservableObject {
                 } else if let id = next.entryID {
                     self.failedIDs.insert(id)
                 } else {
-                    self.failedPreviewItems.insert(next.item)
+                    self.failedShownItems.insert(next.item)
                 }
                 self.sendReady()
                 // Deezer allows 50 requests in 5 seconds. A track takes up to four searches.
@@ -298,13 +299,13 @@ final class FeedStore: ObservableObject {
         }
     }
 
-    /// Entries that wait to be sent come first, then the items of the preview, then the
+    /// Entries that wait to be sent come first, then the items on the screen, then the
     /// other entries in list order.
     private func nextToResolve() -> (item: QueueItem, entryID: UUID?)? {
         let open = entries.filter { !isSent($0) && state(of: $0) == .pending }
         if let entry = open.first(where: isWaiting) { return (entry.item, entry.id) }
-        if let service, let item = previewItems.prefix(200).first(where: {
-            !failedPreviewItems.contains($0) && cache.result(for: $0, service: service) == nil
+        if let service, let item = shownItems.prefix(200).first(where: {
+            !failedShownItems.contains($0) && cache.result(for: $0, service: service) == nil
         }) {
             return (item, nil)
         }

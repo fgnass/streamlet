@@ -8,7 +8,11 @@ final class ImportModel: ObservableObject {
     @Published var urlText = ""
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
-    @Published private(set) var preview: PageLoader.Result?
+    @Published var preview: PageLoader.Result?
+    /// A short help text under the field
+    @Published var hint: String?
+    /// What the right side of the window shows
+    @Published var pane = QueuePane.list
 
     private let loader = PageLoader()
     private var task: Task<Void, Never>?
@@ -36,6 +40,7 @@ final class ImportModel: ObservableObject {
         cancel()
         isLoading = true
         error = nil
+        hint = nil
         task = Task {
             do {
                 preview = try await loader.load(url)
@@ -78,39 +83,69 @@ private enum Look {
     static let danger = Color(red: 1.0, green: 0.604, blue: 0.561)
 }
 
-/// The import window: the field for a link, then the preview or the list.
+/// What the right side of the window shows
+enum QueuePane: Hashable {
+    case list
+    case allNew
+    case source(UUID)
+}
+
+/// The import window: the sources at the left; at the right the field for a link, then
+/// the preview, the list or the tracks of a source.
 struct QueueView: View {
     @ObservedObject var store: FeedStore
     @ObservedObject var model: ImportModel
+    @ObservedObject var sources: SourceStore
     @State private var selection = Set<UUID>()
     @FocusState private var urlFieldFocused: Bool
 
     var body: some View {
         ZStack {
             Look.background.ignoresSafeArea()
-            VStack(spacing: 0) {
-                importBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 14)
-                Hairline()
-                if let preview = model.preview {
-                    PreviewList(preview: preview, model: model, store: store)
-                } else {
-                    queueList
+            HStack(spacing: 0) {
+                SourceSidebar(store: store, sources: sources, pane: $model.pane) {
+                    model.preview = nil
+                    urlFieldFocused = true
+                    model.hint = "Paste a link to a page with new music, then choose Save as Source."
+                }
+                .frame(width: 220)
+                Rectangle().fill(Color.white.opacity(0.07)).frame(width: 1)
+                VStack(spacing: 0) {
+                    importBar
+                        .padding(.horizontal, 16)
+                        .padding(.top, 14)
+                        .padding(.bottom, 14)
+                    Hairline()
+                    if let preview = model.preview {
+                        PreviewList(preview: preview, model: model, store: store, sources: sources) { id in
+                            model.pane = .source(id)
+                        }
+                    } else {
+                        switch model.pane {
+                        case .list:
+                            queueList
+                        case .allNew:
+                            SourceItemsView(store: store, sources: sources, sourceID: nil, pane: $model.pane)
+                        case .source(let id):
+                            SourceItemsView(store: store, sources: sources, sourceID: id, pane: $model.pane)
+                                .id(id)
+                        }
+                    }
                 }
             }
         }
         .foregroundColor(Look.text)
         .environment(\.colorScheme, .dark)
         .tint(Look.accent)
-        .frame(minWidth: 460, minHeight: 380)
+        .frame(minWidth: 700, minHeight: 420)
         .onAppear {
             urlFieldFocused = true
             store.refreshSignIns()
+            sources.refreshStale()
         }
+        .onChange(of: model.pane) { _ in model.preview = nil }
         .onReceive(model.$preview) { preview in
-            store.previewItems = preview?.candidates.map(\.item) ?? []
+            store.shownItems = preview?.candidates.map(\.item) ?? []
         }
     }
 
@@ -161,7 +196,7 @@ struct QueueView: View {
                 Spacer()
             }
             .padding(.leading, 14)
-            if let error = model.error {
+            if let error = model.error ?? model.hint {
                 Text(error)
                     .font(.system(size: 12))
                     .foregroundColor(Look.muted)
@@ -192,6 +227,7 @@ struct QueueView: View {
                             }
                         } header: {
                             SourceHeader(title: group.origin.pageTitle, url: group.origin.pageURL)
+                                .background(Look.background.padding(.horizontal, -40).padding(.vertical, -4))
                         }
                     }
                 }
@@ -309,6 +345,9 @@ private struct PreviewList: View {
     let preview: PageLoader.Result
     @ObservedObject var model: ImportModel
     @ObservedObject var store: FeedStore
+    @ObservedObject var sources: SourceStore
+    /// Shows a source after it was saved
+    let showSource: (UUID) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -346,6 +385,16 @@ private struct PreviewList: View {
                     .buttonStyle(PillButtonStyle(kind: .plain))
                     .keyboardShortcut(.cancelAction)
                     .focusable(false)
+                if !sources.contains(preview.pageURL) {
+                    Button("Save as Source") {
+                        let id = sources.add(preview.pageURL, title: preview.pageTitle, items: preview.candidates)
+                        model.cancel()
+                        showSource(id)
+                    }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .focusable(false)
+                    .help("Shows this page at the left. Streamlet reads it again when you open this window, and marks the new tracks.")
+                }
                 if let service = store.service, store.canSend {
                     Button("Add to List") { model.add(to: store, send: false) }
                         .buttonStyle(PillButtonStyle(kind: .secondary))
@@ -687,6 +736,444 @@ private struct StateIcon: View {
         case .failed:
             Image(systemName: "exclamationmark.triangle").foregroundColor(Look.muted)
                 .help("The search failed. Streamlet tries again later.")
+        }
+    }
+}
+
+// MARK: - Sources
+
+/// The left side: the list, the new tracks of all sources, the sources, and pages that
+/// were imported before and can become sources.
+private struct SourceSidebar: View {
+    @ObservedObject var store: FeedStore
+    @ObservedObject var sources: SourceStore
+    @Binding var pane: QueuePane
+    let addSource: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                SidebarRow(title: "List", isSelected: pane == .list, action: { pane = .list }) {
+                    SymbolIcon(name: "music.note.list")
+                } trailing: {
+                    Count(value: store.entries.filter { !store.isSent($0) }.count, isNew: false)
+                }
+                SidebarRow(title: "All New", isSelected: pane == .allNew, action: { pane = .allNew }) {
+                    SymbolIcon(name: "sparkles")
+                } trailing: {
+                    if sources.loadingID != nil { ProgressView().controlSize(.mini) }
+                    else { Count(value: sources.newCount, isNew: true) }
+                }
+
+                SidebarHeading(title: "Sources")
+                ForEach(sources.sources) { source in
+                    SidebarRow(title: source.title ?? source.url.host ?? "", isSelected: pane == .source(source.id),
+                               action: { pane = .source(source.id) }) {
+                        SiteIcon(image: sources.icon(for: source.url))
+                    } trailing: {
+                        if sources.loadingID == source.id {
+                            ProgressView().controlSize(.mini)
+                        } else if let error = sources.errors[source.id] {
+                            Image(systemName: "exclamationmark.triangle").font(.system(size: 10)).foregroundColor(Look.muted)
+                                .help(error)
+                        } else {
+                            Count(value: source.newItems.count, isNew: true)
+                        }
+                    }
+                    .contextMenu {
+                        Button("Read Again") { sources.refresh(source.id) }
+                        Button("Open Page") { NSWorkspace.shared.open(source.url) }
+                        Divider()
+                        Button("Remove Source") {
+                            if pane == .source(source.id) { pane = .allNew }
+                            sources.remove(source.id)
+                        }
+                    }
+                }
+                if sources.sources.isEmpty {
+                    Text("Pages that you read for new music. Streamlet reads them again when you open this window.")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(Look.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                }
+                SidebarRow(title: "Add Source", isSelected: false, action: addSource) {
+                    SymbolIcon(name: "plus")
+                } trailing: { EmptyView() }
+
+                pageSection("Imported Before", pages: importedPages)
+                if sources.sources.isEmpty {
+                    pageSection("Suggestions", pages: suggestions)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
+        }
+        .background(Color.black.opacity(0.18))
+    }
+
+    @ViewBuilder
+    private func pageSection(_ title: String, pages: [(title: String, url: URL)]) -> some View {
+        if !pages.isEmpty {
+            SidebarHeading(title: title)
+            ForEach(pages, id: \.url) { page in
+                SidebarRow(title: page.title, isSelected: false, muted: true, action: {
+                    pane = .source(sources.add(page.url, title: page.title))
+                }) {
+                    SiteIcon(image: sources.icon(for: page.url))
+                        .onAppear { sources.loadIcon(for: page.url) }
+                } trailing: {
+                    Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundColor(Look.muted)
+                }
+                .help("Save \(page.url.host ?? "this page") as a source")
+            }
+        }
+    }
+
+    /// The pages of the list that are no source yet, the last import first
+    private var importedPages: [(title: String, url: URL)] {
+        var pages: [(title: String, url: URL)] = []
+        for entry in store.entries.reversed() {
+            let url = entry.origin.pageURL
+            guard !sources.contains(url), !pages.contains(where: { Source.samePage($0.url, url) }) else { continue }
+            pages.append((entry.origin.pageTitle.flatMap { Source.shortTitle($0, url: url) } ?? url.host ?? url.absoluteString, url))
+            if pages.count == 6 { break }
+        }
+        return pages
+    }
+
+    /// Pages that Streamlet knows, for a start without sources
+    private var suggestions: [(title: String, url: URL)] {
+        SourceSuggestion.all.filter { suggestion in
+            !importedPages.contains { Source.samePage($0.url, suggestion.url) }
+        }
+    }
+}
+
+private struct SidebarHeading: View {
+    let title: String
+
+    var body: some View {
+        Text(title.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(0.6)
+            .foregroundColor(Look.muted.opacity(0.8))
+            .padding(.horizontal, 10)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+    }
+}
+
+private struct SidebarRow<Icon: View, Trailing: View>: View {
+    let title: String
+    let isSelected: Bool
+    var muted = false
+    let action: () -> Void
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let trailing: () -> Trailing
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                icon().frame(width: 18, height: 18)
+                Text(title)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                    .foregroundColor(muted && !isHovered ? Look.muted : Look.text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                trailing()
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 6)
+                .fill(isSelected ? Color.white.opacity(0.10) : (isHovered ? Look.hover : .clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+    }
+}
+
+private struct SymbolIcon: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(Look.muted)
+    }
+}
+
+/// The icon of a site, or a globe until it is there
+private struct SiteIcon: View {
+    let image: NSImage?
+
+    var body: some View {
+        if let image {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Look.fill)
+                Image(systemName: "globe").font(.system(size: 10)).foregroundColor(Look.muted)
+            }
+        }
+    }
+}
+
+private struct Count: View {
+    let value: Int
+    let isNew: Bool
+
+    var body: some View {
+        if value > 0 {
+            Text("\(value)")
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundColor(isNew ? .black : Look.muted)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 18, minHeight: 16)
+                .background(Capsule().fill(isNew ? Look.accent : Look.fill))
+        }
+    }
+}
+
+/// The tracks of one source, or the new tracks of all sources. New tracks have a dot.
+/// When the view goes away, its tracks count as seen.
+private struct SourceItemsView: View {
+    @ObservedObject var store: FeedStore
+    @ObservedObject var sources: SourceStore
+    /// nil for the new tracks of all sources
+    let sourceID: UUID?
+    @Binding var pane: QueuePane
+    @State private var selection = Set<String>()
+
+    private struct Row: Identifiable {
+        let id: String
+        let source: Source
+        let candidate: Candidate
+    }
+
+    private var shownSources: [Source] {
+        if let sourceID { return sources.source(sourceID).map { [$0] } ?? [] }
+        return sources.sources.filter { !$0.newItems.isEmpty }
+    }
+
+    private func rows(of source: Source) -> [Row] {
+        let items = sourceID == nil ? source.newItems : source.items
+        return items.enumerated().map { Row(id: "\(source.id)-\($0.offset)", source: source, candidate: $0.element) }
+    }
+
+    private var allRows: [Row] { shownSources.flatMap(rows) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if allRows.isEmpty {
+                emptyState
+            } else {
+                List(selection: $selection) {
+                    ForEach(shownSources) { source in
+                        Section {
+                            ForEach(rows(of: source)) { row in
+                                EntryRow(item: row.candidate.item, artwork: store.artwork(of: row.candidate.item),
+                                         detail: nil, offset: row.candidate.offset) {
+                                    status(of: row)
+                                }
+                                .tag(row.id)
+                                .listRowSeparator(.hidden)
+                            }
+                        } header: {
+                            if sourceID == nil {
+                                HStack(spacing: 6) {
+                                    SiteIcon(image: sources.icon(for: source.url)).frame(width: 14, height: 14)
+                                    SourceHeader(title: source.title, url: source.url)
+                                }
+                                .background(Look.background.padding(.horizontal, -40).padding(.vertical, -4))
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .contextMenu(forSelectionType: String.self) { ids in
+                    if let service = store.service, store.canSend {
+                        Button("Add to \(service.name) Queue") { add(ids, send: true) }
+                    }
+                    Button("Add to List") { add(ids, send: false) }
+                } primaryAction: { ids in
+                    add(ids, send: store.canSend)
+                }
+            }
+            Hairline()
+            footer
+        }
+        .onAppear { showItems() }
+        .onChange(of: allRows.map(\.candidate.item)) { _ in showItems() }
+        .onDisappear(perform: markSeen)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            if let source = sourceID.flatMap(sources.source) {
+                SiteIcon(image: sources.icon(for: source.url)).frame(width: 22, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(source.title ?? source.url.host ?? "")
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    Text(subtitle(of: source))
+                        .font(.system(size: 12))
+                        .foregroundColor(Look.muted)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button { sources.refresh(source.id) } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(PillButtonStyle(kind: .plain))
+                    .help("Read the page again")
+                    .disabled(sources.loadingID == source.id)
+                Menu {
+                    Button("Open Page") { NSWorkspace.shared.open(source.url) }
+                    Divider()
+                    Button("Remove Source") {
+                        pane = .allNew
+                        sources.remove(source.id)
+                    }
+                } label: { Image(systemName: "ellipsis") }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .tint(Look.muted)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("All New")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(allNewSubtitle)
+                        .font(.system(size: 12))
+                        .foregroundColor(Look.muted)
+                }
+                Spacer()
+                Button { sources.refreshAll() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(PillButtonStyle(kind: .plain))
+                    .help("Read all sources again")
+                    .disabled(sources.loadingID != nil || sources.sources.isEmpty)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 6) {
+            Spacer()
+            if sources.loadingID != nil {
+                ProgressView().controlSize(.small)
+                Text("Reading…").font(.system(size: 12.5)).foregroundColor(Look.muted)
+            } else if let id = sourceID, let error = sources.errors[id] {
+                Text(error).font(.system(size: 12.5)).foregroundColor(Look.muted).multilineTextAlignment(.center)
+            } else {
+                Text(sourceID == nil ? (sources.sources.isEmpty ? "No sources yet" : "Nothing new") : "No tracks on this page")
+                    .font(.system(size: 15, weight: .semibold))
+                Text(sourceID == nil && sources.sources.isEmpty
+                     ? "Save a page as a source, or pick one at the left."
+                     : "Streamlet reads the sources again when you open this window.")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Look.muted)
+                    .multilineTextAlignment(.center)
+            }
+            Spacer()
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            if allRows.contains(where: { $0.candidate.item.isAlbum }) {
+                AlbumSelectionPicker(store: store)
+            }
+            Spacer()
+            Button("Add to List") { add(targetIDs, send: false) }
+                .buttonStyle(PillButtonStyle(kind: store.canSend ? .secondary : .primary))
+                .focusable(false)
+                .disabled(targetIDs.isEmpty)
+            if let service = store.service, store.canSend {
+                Button(primaryTitle) { add(targetIDs, send: true) }
+                    .buttonStyle(PillButtonStyle())
+                    .focusable(false)
+                    .help("Adds the tracks to the list and to the \(service.name) queue")
+                    .disabled(targetIDs.isEmpty)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    /// The selected tracks; without a selection the new ones; without new ones all of them.
+    private var targetIDs: Set<String> {
+        if !selection.isEmpty { return selection }
+        let rows = allRows
+        let new = rows.filter { $0.source.isNew($0.candidate.item) }
+        return Set((new.isEmpty ? rows : new).map(\.id))
+    }
+
+    private var primaryTitle: String {
+        if !selection.isEmpty { return "Add Selected to Queue" }
+        return allRows.contains { $0.source.isNew($0.candidate.item) } ? "Add New to Queue" : "Add All to Queue"
+    }
+
+    @ViewBuilder
+    private func status(of row: Row) -> some View {
+        if let entry = store.entries.first(where: { $0.item == row.candidate.item }), store.isSent(entry) {
+            Image(systemName: "checkmark.circle.fill").foregroundColor(Look.accent)
+                .help("In the \(store.service?.name ?? "service") queue")
+        } else if row.source.isNew(row.candidate.item) {
+            Circle().fill(Look.accent).frame(width: 7, height: 7).help("New since you looked last time")
+        }
+    }
+
+    private func subtitle(of source: Source) -> String {
+        var parts = [source.url.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? ""]
+        if sources.loadingID == source.id {
+            parts.append("Reading…")
+        } else if let date = source.loadedAt {
+            parts.append("Read " + RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date()))
+        }
+        let new = source.newItems.count
+        if new > 0 { parts.append("\(new) new") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var allNewSubtitle: String {
+        let count = allRows.count
+        let from = shownSources.count
+        guard count > 0 else { return sources.loadingID != nil ? "Reading the sources…" : "From \(sources.sources.count) sources" }
+        return "\(count) new from \(from) \(from == 1 ? "source" : "sources")"
+    }
+
+    /// Adds tracks in page order, each source with its own origin.
+    private func add(_ ids: Set<String>, send: Bool) {
+        for source in shownSources {
+            let chosen = rows(of: source).filter { ids.contains($0.id) }.map(\.candidate)
+            guard !chosen.isEmpty else { continue }
+            store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), send: send)
+            sources.markSeen(chosen.map(\.item), in: source.id)
+        }
+        selection = []
+    }
+
+    private func showItems() {
+        store.shownItems = allRows.map(\.candidate.item)
+    }
+
+    private func markSeen() {
+        for source in shownSources {
+            sources.markSeen(rows(of: source).map(\.candidate.item), in: source.id)
         }
     }
 }

@@ -70,6 +70,11 @@ class ServiceSuggestionsManager: ObservableObject {
 
     nonisolated static func fetchFavicon(for suggestion: ServiceSuggestion) async -> Data? {
         guard let url = URL(string: suggestion.url) else { return nil }
+        return await fetchFavicon(url: url, name: suggestion.name)
+    }
+
+    /// The largest icon of a site, or nil
+    nonisolated static func fetchFavicon(url: URL, name: String) async -> Data? {
         do {
             let favicon = try await FaviconFinder(
                 url: url,
@@ -79,11 +84,11 @@ class ServiceSuggestionsManager: ObservableObject {
             .download()
             .largest()
             #if DEBUG
-            print("Favicon for \(suggestion.name): \(favicon.url.source.absoluteString.prefix(100))")
+            print("Favicon for \(name): \(favicon.url.source.absoluteString.prefix(100))")
             #endif
             return favicon.image?.data
         } catch {
-            print("Failed to fetch favicon for \(suggestion.name): \(error)")
+            print("Failed to fetch favicon for \(name): \(error)")
             return nil
         }
     }

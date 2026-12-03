@@ -106,7 +106,7 @@ public struct Origin: Codable, Hashable {
 }
 
 /// An item that a page gives, before it goes into the queue.
-public struct Candidate: Hashable {
+public struct Candidate: Codable, Hashable {
     public var item: QueueItem
     public var knownLinks: [ServiceLink]
     public var offset: TimeInterval?
