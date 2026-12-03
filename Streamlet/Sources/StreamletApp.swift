@@ -291,7 +291,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             self?.playerState.isShowingServiceChooserOverlay = false
         }
         store.isPlaying = { [weak self] in self?.playerState.isPlaying ?? false }
-        store.showPlayer = { [weak self] in self?.openWebPlayer() }
+        store.showPlayer = { [weak self] in
+            // The tracks go to the queue of the open service: show its page, not the chooser.
+            self?.playerState.isShowingServiceChooserOverlay = false
+            self?.openWebPlayer()
+        }
     }
 
     /// The window to import tracks from a page, with the list of imported tracks.
