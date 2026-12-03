@@ -106,6 +106,9 @@ struct QueueView: View {
         .tint(Look.accent)
         .frame(minWidth: 460, minHeight: 380)
         .onAppear { urlFieldFocused = true }
+        .onReceive(model.$preview) { preview in
+            store.previewItems = preview?.candidates.map(\.item) ?? []
+        }
     }
 
     // MARK: Import bar
@@ -316,7 +319,7 @@ private struct PreviewList: View {
             .padding(.bottom, 6)
             List {
                 ForEach(Array(preview.candidates.enumerated()), id: \.offset) { _, candidate in
-                    EntryRow(item: candidate.item, artwork: nil, detail: nil, offset: candidate.offset) { EmptyView() }
+                    EntryRow(item: candidate.item, artwork: store.artwork(of: candidate.item), detail: nil, offset: candidate.offset) { EmptyView() }
                         .listRowSeparator(.hidden)
                 }
             }

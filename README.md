@@ -61,8 +61,9 @@ Streamlet loads that page in a hidden web view. When the page embeds or links
 players of YouTube, Spotify, Bandcamp or Deezer, Streamlet asks these services
 for the artists and titles of their tracks (youtube.com, open.spotify.com,
 bandcamp.com, api.deezer.com), without cookies. To find the tracks in the open
-service, it sends their artists
-and titles to that service, for example to api.deezer.com. Then it adds them to
+service, it sends their artists and titles to that service, for example to
+api.deezer.com. It does this already while it shows the tracks of a page, before
+you add them. Then it adds them to
 the queue of the service's player in the open page. The import window shows the
 covers of the found tracks from the image servers of that service (for example
 cdn-images.dzcdn.net, i.scdn.co or googleusercontent.com). The list of imported

@@ -31,6 +31,16 @@ final class FeedStore: ObservableObject {
     @Published var albumSelection: AlbumSelection {
         didSet { UserDefaults.standard.set(albumSelection.rawValue, forKey: "albumSelection") }
     }
+    /// The items of the preview. They are searched after the entries that wait for the
+    /// queue, so the preview shows covers and the items are found when they are added.
+    @Published var previewItems: [QueueItem] = [] {
+        didSet {
+            guard previewItems != oldValue else { return }
+            failedPreviewItems = []
+            resolvePending()
+        }
+    }
+    private var failedPreviewItems = Set<QueueItem>()
     /// The service that is open now.
     @Published var service: ServiceID? {
         didSet {
@@ -201,8 +211,12 @@ final class FeedStore: ObservableObject {
 
     /// The cover that the open service has for the entry.
     func artwork(of entry: QueueEntry) -> URL? {
+        artwork(of: entry.item)
+    }
+
+    func artwork(of item: QueueItem) -> URL? {
         guard let service else { return nil }
-        switch cache.result(for: entry.item, service: service) {
+        switch cache.result(for: item, service: service) {
         case .track(let hit): return hit.artwork
         case .album(let album, let tracks): return album.artwork ?? tracks.first?.artwork
         case .notFound, nil: return nil
@@ -240,17 +254,19 @@ final class FeedStore: ObservableObject {
         guard resolveTask == nil else { return }
         resolveTask = Task { [weak self] in
             while let self, let service = self.service, let adapter = self.adapter(for: service),
-                  let entry = self.nextToResolve() {
-                self.resolvingID = entry.id
-                let result = await Self.resolve(entry.item, with: Resolver(adapter: adapter))
+                  let next = self.nextToResolve() {
+                self.resolvingID = next.entryID
+                let result = await Self.resolve(next.item, with: Resolver(adapter: adapter))
                 self.resolvingID = nil
                 // The service can change during the search: the result belongs to the old one.
                 guard self.service == service else { continue }
                 if let result {
-                    self.cache.store(result, for: entry.item, service: service)
+                    self.cache.store(result, for: next.item, service: service)
                     self.saveCache()
+                } else if let id = next.entryID {
+                    self.failedIDs.insert(id)
                 } else {
-                    self.failedIDs.insert(entry.id)
+                    self.failedPreviewItems.insert(next.item)
                 }
                 self.sendReady()
                 // Deezer allows 50 requests in 5 seconds. A track takes up to four searches.
@@ -261,10 +277,17 @@ final class FeedStore: ObservableObject {
         }
     }
 
-    /// Entries that wait to be sent come first, then the rest in list order.
-    private func nextToResolve() -> QueueEntry? {
+    /// Entries that wait to be sent come first, then the items of the preview, then the
+    /// other entries in list order.
+    private func nextToResolve() -> (item: QueueItem, entryID: UUID?)? {
         let open = entries.filter { !isSent($0) && state(of: $0) == .pending }
-        return open.first(where: isWaiting) ?? open.first
+        if let entry = open.first(where: isWaiting) { return (entry.item, entry.id) }
+        if let service, let item = previewItems.prefix(200).first(where: {
+            !failedPreviewItems.contains($0) && cache.result(for: $0, service: service) == nil
+        }) {
+            return (item, nil)
+        }
+        return open.first.map { ($0.item, $0.id) }
     }
 
     /// The result for the cache, or nil when the search failed.
