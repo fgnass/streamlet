@@ -162,6 +162,7 @@ final class DebugBridge {
         case ("POST", "/import"): return await importTracks(String(decoding: request.body, as: UTF8.self), send: request.query["send"] == "1")
         case ("GET", "/feeds"): return feeds()
         case ("POST", "/service"): return openService(String(decoding: request.body, as: UTF8.self))
+        case ("GET", "/menubar"): return menuBar()
         case ("GET", "/logins"): return .json(await ServiceLogin.signedIn().map(\.rawValue).sorted())
         case ("GET", "/sources"): return sourcesState()
         case ("POST", "/source"): return addSource(String(decoding: request.body, as: UTF8.self))
@@ -238,6 +239,21 @@ final class DebugBridge {
             app.importModel.load()
         }
         return .json(["window": app.queueWindow?.windowNumber ?? 0])
+    }
+
+    /// The frames of the status item, to check the layout of its content
+    private func menuBar() -> Response {
+        guard let button = app?.statusItem?.button, let window = button.window else { return .error("no status item") }
+        func text(_ rect: NSRect) -> String { NSStringFromRect(rect) }
+        return .json([
+            "button": text(button.frame), "window": text(window.frame),
+            "screen": text(window.screen?.frame ?? .zero), "visible": text(window.screen?.visibleFrame ?? .zero),
+            "content": button.subviews.map { text($0.frame) },
+            "contentOnScreen": button.subviews.map { text(window.convertToScreen($0.convert($0.bounds, to: nil))) },
+            "buttonOnScreen": text(window.convertToScreen(button.convert(button.bounds, to: nil))),
+            "buttonFlipped": button.isFlipped,
+            "superview": String(describing: type(of: button.superview!)) + " " + text(button.superview!.frame),
+        ])
     }
 
     private func feeds() -> Response {
