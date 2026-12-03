@@ -55,27 +55,38 @@ final class FeedStore: ObservableObject {
 
     var canSend: Bool { service.map(ServiceQueue.supports) ?? false }
 
+    /// The entry is in the queue of the open service.
+    func isSent(_ entry: QueueEntry) -> Bool {
+        service.map { entry.sentTo.contains($0) } ?? false
+    }
+
+    /// The entry goes to the queue of the open service when it is found.
+    func isWaiting(_ entry: QueueEntry) -> Bool {
+        service != nil && entry.sendTo == service && !isSent(entry)
+    }
+
     // MARK: List
 
-    /// Adds the tracks of a page. Items that are in the list and not sent yet are not added
-    /// again. Returns the new entries.
+    /// Adds the tracks of a page. Items that are in the list already are not added again.
+    /// With `send`, all of them go into the queue of the open service. Returns the new entries.
     @discardableResult
     func add(_ candidates: [Candidate], from origin: Origin, send: Bool = false) -> [QueueEntry] {
-        let waiting = Set(entries.filter { !$0.sent }.map(\.item))
+        let known = Set(entries.map(\.item))
+        let target = send ? service : nil
         var seen = Set<QueueItem>()
         let new = candidates.compactMap { candidate -> QueueEntry? in
-            guard !waiting.contains(candidate.item), seen.insert(candidate.item).inserted else { return nil }
+            guard !known.contains(candidate.item), seen.insert(candidate.item).inserted else { return nil }
             var entryOrigin = origin
             entryOrigin.offset = candidate.offset
             return QueueEntry(item: candidate.item, knownLinks: candidate.knownLinks, origin: entryOrigin,
-                              sendWhenFound: send)
+                              sendTo: target)
         }
         entries += new
         // Items that were in the list already go to the service queue too.
-        if send {
+        if let target {
             let items = Set(candidates.map(\.item))
-            for index in entries.indices where !entries[index].sent && items.contains(entries[index].item) {
-                entries[index].sendWhenFound = true
+            for index in entries.indices where !entries[index].sentTo.contains(target) && items.contains(entries[index].item) {
+                entries[index].sendTo = target
             }
         }
         saveQueue()
@@ -89,8 +100,9 @@ final class FeedStore: ObservableObject {
         saveQueue()
     }
 
+    /// Removes the entries that are in the queue of the open service.
     func removeSent() {
-        entries.removeAll(where: \.sent)
+        entries.removeAll(where: isSent)
         saveQueue()
     }
 
@@ -109,10 +121,10 @@ final class FeedStore: ObservableObject {
 
     /// The entries go into the service's queue, in list order, each as soon as it is found.
     func send(_ ids: Set<UUID>) {
-        guard canSend else { return }
+        guard canSend, let service else { return }
         sendError = nil
-        for index in entries.indices where ids.contains(entries[index].id) && !entries[index].sent {
-            entries[index].sendWhenFound = true
+        for index in entries.indices where ids.contains(entries[index].id) && !entries[index].sentTo.contains(service) {
+            entries[index].sendTo = service
         }
         saveQueue()
         resolvePending()
@@ -120,7 +132,7 @@ final class FeedStore: ObservableObject {
     }
 
     func sendAll() {
-        send(Set(entries.filter { !$0.sent }.map(\.id)))
+        send(Set(entries.filter { !isSent($0) }.map(\.id)))
     }
 
     /// Sends the waiting entries up to the first one that is still being searched.
@@ -128,7 +140,7 @@ final class FeedStore: ObservableObject {
     private func sendReady() {
         guard sendTask == nil, let service, ServiceQueue.supports(service) else { return }
         var ready: [Int] = []
-        for index in entries.indices where entries[index].sendWhenFound && !entries[index].sent {
+        for index in entries.indices where isWaiting(entries[index]) {
             switch state(of: entries[index]) {
             case .pending, .resolving: break
             default:
@@ -146,10 +158,10 @@ final class FeedStore: ObservableObject {
                 if !ids.isEmpty {
                     _ = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
                 }
-                self.finishSending(sending, sent: true)
+                self.finishSending(sending, to: service, sent: true)
             } catch {
                 self.sendError = error.localizedDescription
-                self.finishSending(sending, sent: false)
+                self.finishSending(sending, to: service, sent: false)
             }
             self.sendTask = nil
             // More entries can be ready now.
@@ -158,12 +170,12 @@ final class FeedStore: ObservableObject {
     }
 
     /// Found entries are sent. Entries that were not found, or that failed, stay in the list.
-    private func finishSending(_ sending: [QueueEntry], sent: Bool) {
+    private func finishSending(_ sending: [QueueEntry], to service: ServiceID, sent: Bool) {
         let found = Set(sending.filter { state(of: $0).isFound }.map(\.id))
         let ids = Set(sending.map(\.id))
         for index in entries.indices where ids.contains(entries[index].id) {
-            entries[index].sendWhenFound = false
-            if sent, found.contains(entries[index].id) { entries[index].sent = true }
+            entries[index].sendTo = nil
+            if sent, found.contains(entries[index].id) { entries[index].sentTo.insert(service) }
         }
         saveQueue()
     }
@@ -229,8 +241,8 @@ final class FeedStore: ObservableObject {
 
     /// Entries that wait to be sent come first, then the rest in list order.
     private func nextToResolve() -> QueueEntry? {
-        let open = entries.filter { !$0.sent && state(of: $0) == .pending }
-        return open.first(where: \.sendWhenFound) ?? open.first
+        let open = entries.filter { !isSent($0) && state(of: $0) == .pending }
+        return open.first(where: isWaiting) ?? open.first
     }
 
     /// The result for the cache, or nil when the search failed.

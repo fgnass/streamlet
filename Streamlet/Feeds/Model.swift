@@ -124,24 +124,24 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
     public var knownLinks: [ServiceLink]
     public var origin: Origin
     public var addedAt: Date
-    /// The entry is in the queue of a service.
-    public var sent: Bool
-    /// The entry goes to the queue of the service as soon as it is found there.
-    public var sendWhenFound: Bool
+    /// The services whose queue has the entry.
+    public var sentTo: Set<ServiceID>
+    /// The service whose queue gets the entry as soon as it is found there.
+    public var sendTo: ServiceID?
 
     public init(id: UUID = UUID(), item: QueueItem, knownLinks: [ServiceLink] = [], origin: Origin,
-                addedAt: Date = Date(), sent: Bool = false, sendWhenFound: Bool = false) {
+                addedAt: Date = Date(), sentTo: Set<ServiceID> = [], sendTo: ServiceID? = nil) {
         self.id = id
         self.item = item
         self.knownLinks = knownLinks
         self.origin = origin
         self.addedAt = addedAt
-        self.sent = sent
-        self.sendWhenFound = sendWhenFound
+        self.sentTo = sentTo
+        self.sendTo = sendTo
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, item, knownLinks, origin, addedAt, sent, sendWhenFound
+        case id, item, knownLinks, origin, addedAt, sentTo, sendTo
     }
 
     public init(from decoder: Decoder) throws {
@@ -151,7 +151,7 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
         knownLinks = try container.decodeIfPresent([ServiceLink].self, forKey: .knownLinks) ?? []
         origin = try container.decode(Origin.self, forKey: .origin)
         addedAt = try container.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
-        sent = try container.decodeIfPresent(Bool.self, forKey: .sent) ?? false
-        sendWhenFound = try container.decodeIfPresent(Bool.self, forKey: .sendWhenFound) ?? false
+        sentTo = try container.decodeIfPresent(Set<ServiceID>.self, forKey: .sentTo) ?? []
+        sendTo = try container.decodeIfPresent(ServiceID.self, forKey: .sendTo)
     }
 }

@@ -191,7 +191,8 @@ final class DebugBridge {
             "service": store.service?.rawValue as Any? ?? NSNull(),
             "sendError": store.sendError as Any? ?? NSNull(),
             "entries": store.entries.map { entry -> [String: Any] in
-                ["name": entry.item.displayName, "sent": entry.sent, "sendWhenFound": entry.sendWhenFound,
+                ["name": entry.item.displayName, "sent": store.isSent(entry), "sendWhenFound": store.isWaiting(entry),
+                 "sentTo": entry.sentTo.map(\.rawValue).sorted(),
                  "state": String(describing: store.state(of: entry))]
             },
         ])

@@ -132,7 +132,8 @@ struct QueueView: View {
             } else {
                 List(selection: $selection) {
                     ForEach(store.entries) { entry in
-                        QueueRow(entry: entry, state: store.state(of: entry), serviceName: store.service?.name)
+                        QueueRow(entry: entry, state: store.state(of: entry), serviceName: store.service?.name,
+                                 isSent: store.isSent(entry), isWaiting: store.isWaiting(entry))
                             .tag(entry.id)
                     }
                 }
@@ -168,14 +169,14 @@ struct QueueView: View {
                     Spacer()
                     Menu("Remove") {
                         Button("Remove Added Tracks") { store.removeSent() }
-                            .disabled(!store.entries.contains(where: \.sent))
+                            .disabled(!store.entries.contains(where: store.isSent))
                         Button("Remove All") { store.removeAll() }
                     }
                     .fixedSize()
                     .disabled(store.entries.isEmpty)
                     if let service = store.service, store.canSend {
                         Button("Add All to \(service.name) Queue") { store.sendAll() }
-                            .disabled(!store.entries.contains { !$0.sent && !$0.sendWhenFound })
+                            .disabled(!store.entries.contains { !store.isSent($0) && !store.isWaiting($0) })
                     }
                 }
             }
@@ -184,7 +185,7 @@ struct QueueView: View {
     }
 
     private var summary: String {
-        let open = store.entries.filter { !$0.sent }
+        let open = store.entries.filter { !store.isSent($0) }
         guard let service = store.service else { return "\(open.count) not added · Open a service" }
         guard store.canSend else { return "\(open.count) not added · \(service.name) is not supported yet" }
         let found = open.filter { store.state(of: $0).isFound }.count
@@ -239,14 +240,16 @@ private struct QueueRow: View {
     let entry: QueueEntry
     let state: FeedStore.ResolveState
     let serviceName: String?
+    let isSent: Bool
+    let isWaiting: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             Group {
-                if entry.sent {
+                if isSent {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(.accentColor)
                         .help("Added to the \(serviceName ?? "service") queue")
-                } else if entry.sendWhenFound, !state.isFound {
+                } else if isWaiting, !state.isFound {
                     ProgressView().controlSize(.mini).help("Goes to the queue when found")
                 } else {
                     StateIcon(state: state)
@@ -255,7 +258,7 @@ private struct QueueRow: View {
             .frame(width: 16)
             ItemLabel(item: entry.item, offset: nil, source: entry.origin.pageTitle ?? entry.origin.pageURL.host)
         }
-        .opacity(entry.sent ? 0.5 : 1)
+        .opacity(isSent ? 0.5 : 1)
     }
 }
 
