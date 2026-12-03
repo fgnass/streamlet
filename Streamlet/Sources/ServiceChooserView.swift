@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Colors of the service chooser and the import window. They come from the app icon:
-/// raspberry at the lower left, orange at the upper right, on a black tile.
-enum Chooser {
+/// Colors of the service chooser. They come from the app icon: raspberry at the lower
+/// left, orange at the upper right, on a black tile.
+private enum Chooser {
     static let ink = Color(red: 0.024, green: 0.024, blue: 0.027)
     static let orange = Color(red: 1.0, green: 0.541, blue: 0.239)
     static let orangeStrong = Color(red: 1.0, green: 0.478, blue: 0.180)
@@ -224,7 +224,7 @@ struct ServiceLoadingView: View {
     }
 }
 
-struct ChooserGlow: View {
+private struct ChooserGlow: View {
     private struct Spot {
         let color: Color
         let center: CGPoint
@@ -272,7 +272,7 @@ struct ChooserGlow: View {
 
 /// A soft shadow that shows only outside the shape, also below a translucent fill.
 /// `inset` makes the shadow smaller than the shape, so it shows mostly below it.
-struct OuterShadow<S: InsettableShape>: View {
+private struct OuterShadow<S: InsettableShape>: View {
     let shape: S
     let color: Color
     let blur: CGFloat
@@ -303,7 +303,7 @@ private struct OutsideOf<S: Shape>: Shape {
 
 /// Frosted glass: a light gradient fill, a thin edge, a highlight on the top edge and
 /// a shadow below.
-struct GlassModifier: ViewModifier {
+private struct GlassModifier: ViewModifier {
     let cornerRadius: CGFloat
     var highlighted = false
     var edge: Color? = nil
@@ -342,7 +342,7 @@ struct GlassModifier: ViewModifier {
     }
 }
 
-extension View {
+private extension View {
     func glass(cornerRadius: CGFloat, highlighted: Bool = false, edge: Color? = nil, shadow: Color = Color.black.opacity(0.9)) -> some View {
         modifier(GlassModifier(cornerRadius: cornerRadius, highlighted: highlighted, edge: edge, shadow: shadow))
     }
@@ -531,40 +531,33 @@ struct ShimmerPlaceholder: View {
 
 /// Primary button in the gradient of the app icon, with a gloss layer so it looks
 /// rounded. It gets brighter on hover and sinks in when pressed.
-struct IconGradientButtonStyle: ButtonStyle {
-    /// 44 points in the chooser; the import window uses a smaller one.
-    var height: CGFloat = 44
-
+private struct IconGradientButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        GradientButton(configuration: configuration, height: height)
+        GradientButton(configuration: configuration)
     }
 
     private struct GradientButton: View {
         let configuration: ButtonStyleConfiguration
-        let height: CGFloat
         @State private var isHovered = false
-        @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
-            let scale = height / 44
-            let shape = RoundedRectangle(cornerRadius: 12 * scale, style: .continuous)
-            let pressed = configuration.isPressed && isEnabled
+            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+            let pressed = configuration.isPressed
             configuration.label
-                .font(.system(size: height < 40 ? 13 : 15, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(.white)
                 .shadow(color: Color(red: 0.27, green: 0.03, blue: 0.08).opacity(0.55), radius: 0.5, x: 0, y: 1)
-                .padding(.horizontal, 22 * scale)
-                .frame(height: height)
+                .padding(.horizontal, 22)
+                .frame(height: 44)
                 .background(
                     ZStack {
                         OuterShadow(
                             shape: shape,
                             color: Chooser.buttonShadow.opacity(pressed ? 0.6 : 0.75),
-                            blur: (pressed ? 5 : 11) * scale,
-                            y: (pressed ? 4 : 12) * scale,
-                            inset: (pressed ? 6 : 10) * scale
+                            blur: pressed ? 5 : 11,
+                            y: pressed ? 4 : 12,
+                            inset: pressed ? 6 : 10
                         )
-                        .opacity(isEnabled ? 1 : 0)
                         shape.fill(Color.black.opacity(0.6))
                             .offset(y: 1)
                             .blur(radius: 0.5)
@@ -611,10 +604,8 @@ struct IconGradientButtonStyle: ButtonStyle {
                             lineWidth: 1
                         )
                     }
-                    .brightness(pressed ? -0.03 : (isHovered && isEnabled ? 0.05 : 0))
-                    .saturation(isEnabled ? 1 : 0.15)
+                    .brightness(pressed ? -0.03 : (isHovered ? 0.05 : 0))
                 )
-                .opacity(isEnabled ? 1 : 0.45)
                 .offset(y: pressed ? 1 : 0)
                 .contentShape(shape)
                 .animation(.easeOut(duration: 0.15), value: pressed)
@@ -625,24 +616,21 @@ struct IconGradientButtonStyle: ButtonStyle {
 }
 
 /// Text-only button for secondary actions such as Cancel.
-struct QuietButtonStyle: ButtonStyle {
-    var height: CGFloat = 44
-
+private struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        QuietButton(configuration: configuration, height: height)
+        QuietButton(configuration: configuration)
     }
 
     private struct QuietButton: View {
         let configuration: ButtonStyleConfiguration
-        let height: CGFloat
         @State private var isHovered = false
 
         var body: some View {
             configuration.label
-                .font(.system(size: height < 40 ? 13 : 14))
+                .font(.system(size: 14))
                 .foregroundColor(isHovered ? Chooser.text : Chooser.mutedText)
                 .padding(.horizontal, 10)
-                .frame(height: height)
+                .frame(height: 44)
                 .contentShape(Rectangle())
                 .opacity(configuration.isPressed ? 0.7 : 1)
                 .onHover { isHovered = $0 }

@@ -67,8 +67,18 @@ final class ImportModel: ObservableObject {
     }
 }
 
-/// The import window. It looks like the service chooser: dark, with the colors of the
-/// app icon as a soft glow, glass fields and the icon gradient for the main action.
+/// Colors of the import window: flat and dark, like the web players of the services.
+private enum Look {
+    static let background = Theme.panel
+    static let text = Theme.text
+    static let muted = Theme.secondaryText
+    static let fill = Color.white.opacity(0.08)
+    static let hover = Color.white.opacity(0.05)
+    static let accent = Palette.fallback.accentColor
+    static let danger = Color(red: 1.0, green: 0.604, blue: 0.561)
+}
+
+/// The import window: the field for a link, then the preview or the list.
 struct QueueView: View {
     @ObservedObject var store: FeedStore
     @ObservedObject var model: ImportModel
@@ -77,8 +87,7 @@ struct QueueView: View {
 
     var body: some View {
         ZStack {
-            Chooser.ink.ignoresSafeArea()
-            ChooserGlow().opacity(0.32).ignoresSafeArea()
+            Look.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 importBar
                     .padding(.horizontal, 16)
@@ -92,9 +101,9 @@ struct QueueView: View {
                 }
             }
         }
-        .foregroundColor(Chooser.text)
+        .foregroundColor(Look.text)
         .environment(\.colorScheme, .dark)
-        .tint(Chooser.orange)
+        .tint(Look.accent)
         .frame(minWidth: 460, minHeight: 380)
         .onAppear { urlFieldFocused = true }
     }
@@ -107,9 +116,9 @@ struct QueueView: View {
                 HStack(spacing: 9) {
                     Image(systemName: "link")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(Chooser.mutedText)
+                        .foregroundColor(Look.muted)
                     TextField("Link", text: $model.urlText,
-                              prompt: Text("Link to a page with tracks").foregroundColor(Chooser.text.opacity(0.5)))
+                              prompt: Text("Link to a page with tracks").foregroundColor(Look.text.opacity(0.5)))
                         .textFieldStyle(.plain)
                         .font(.system(size: 13.5))
                         .focused($urlFieldFocused)
@@ -119,23 +128,21 @@ struct QueueView: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 14)
                 .frame(height: 34)
-                .glass(cornerRadius: 9, edge: model.error == nil ? nil : Chooser.danger.opacity(0.6), shadow: .black.opacity(0.6))
+                .background(Capsule().fill(Look.fill))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Chooser.orange, lineWidth: 2)
-                        .padding(-3)
-                        .opacity(urlFieldFocused ? 0.9 : 0)
+                    Capsule().strokeBorder(urlFieldFocused ? Look.text.opacity(0.85) : (model.error == nil ? .clear : Look.danger.opacity(0.6)),
+                                           lineWidth: 1.5)
                 )
 
                 if model.isLoading {
                     Button("Cancel") { model.cancel() }
-                        .buttonStyle(QuietButtonStyle(height: 34))
+                        .buttonStyle(PillButtonStyle(kind: .plain))
                         .focusable(false)
                 } else {
                     Button("Read Tracks") { model.load() }
-                        .buttonStyle(IconGradientButtonStyle(height: 34))
+                        .buttonStyle(PillButtonStyle())
                         .focusable(false)
                         .disabled(model.url == nil)
                 }
@@ -143,7 +150,7 @@ struct QueueView: View {
             if let error = model.error {
                 Text(error)
                     .font(.system(size: 12))
-                    .foregroundColor(Chooser.mutedText)
+                    .foregroundColor(Look.muted)
                     .padding(.leading, 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -204,12 +211,12 @@ struct QueueView: View {
             if let error = store.sendError {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.system(size: 12))
-                    .foregroundColor(Chooser.danger)
+                    .foregroundColor(Look.danger)
             }
             HStack(spacing: 12) {
                 Text(summary)
                     .font(.system(size: 12))
-                    .foregroundColor(Chooser.mutedText)
+                    .foregroundColor(Look.muted)
                     .lineLimit(1)
                     .help(store.service.map { "Found on \($0.name)" } ?? "")
                 Spacer(minLength: 8)
@@ -223,11 +230,11 @@ struct QueueView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .foregroundColor(Chooser.mutedText)
+                .tint(Look.muted)
                 .disabled(store.entries.isEmpty)
                 if let service = store.service, store.canSend {
                     Button("Add All") { store.sendAll() }
-                        .buttonStyle(IconGradientButtonStyle(height: 30))
+                        .buttonStyle(PillButtonStyle())
                         .focusable(false)
                         .help("Adds all tracks to the \(service.name) queue")
                         .disabled(!store.entries.contains { !store.isSent($0) && !store.isWaiting($0) })
@@ -264,7 +271,7 @@ struct QueueView: View {
         let state = store.state(of: entry)
         if store.isSent(entry) {
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(LinearGradient(colors: [Chooser.raspberry, Chooser.orange], startPoint: .bottomLeading, endPoint: .topTrailing))
+                .foregroundColor(Look.accent)
                 .help("In the \(store.service?.name ?? "service") queue")
         } else if store.isWaiting(entry), !state.isFound {
             ProgressView().controlSize(.mini).help("Goes to the queue when found")
@@ -300,7 +307,7 @@ private struct PreviewList: View {
                     Text([preview.pageURL.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }, count]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 12))
-                        .foregroundColor(Chooser.mutedText)
+                        .foregroundColor(Look.muted)
                 }
                 Spacer()
             }
@@ -322,21 +329,21 @@ private struct PreviewList: View {
                 }
                 Spacer()
                 Button("Cancel") { model.cancel() }
-                    .buttonStyle(QuietButtonStyle(height: 30))
+                    .buttonStyle(PillButtonStyle(kind: .plain))
                     .keyboardShortcut(.cancelAction)
                     .focusable(false)
                 if let service = store.service, store.canSend {
                     Button("Add to List") { model.add(to: store, send: false) }
-                        .buttonStyle(GlassButtonStyle())
+                        .buttonStyle(PillButtonStyle(kind: .secondary))
                         .focusable(false)
                     Button("Add to Queue") { model.add(to: store, send: true) }
-                        .buttonStyle(IconGradientButtonStyle(height: 30))
+                        .buttonStyle(PillButtonStyle())
                         .help("Adds the tracks to the list and to the \(service.name) queue")
                         .keyboardShortcut(.defaultAction)
                         .focusable(false)
                 } else {
                     Button("Add to List") { model.add(to: store, send: false) }
-                        .buttonStyle(IconGradientButtonStyle(height: 30))
+                        .buttonStyle(PillButtonStyle())
                         .keyboardShortcut(.defaultAction)
                         .focusable(false)
                 }
@@ -372,6 +379,7 @@ private struct AlbumSelectionPicker: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+        .tint(Look.muted)
         .help("Which tracks of an album go to the queue. Top tracks are the most played ones.")
     }
 
@@ -397,17 +405,37 @@ private struct Hairline: View {
     }
 }
 
-/// A secondary button on glass, next to the gradient button.
-private struct GlassButtonStyle: ButtonStyle {
+/// Flat buttons like in the web players: a white pill for the main action, an outlined
+/// one next to it, and plain text for Cancel.
+private struct PillButtonStyle: ButtonStyle {
+    enum Kind { case primary, secondary, plain }
+    var kind: Kind = .primary
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundColor(Chooser.text)
-            .padding(.horizontal, 14)
-            .frame(height: 30)
-            .glass(cornerRadius: 8, highlighted: configuration.isPressed, shadow: .black.opacity(0.5))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .opacity(configuration.isPressed ? 0.85 : 1)
+        PillButton(configuration: configuration, kind: kind)
+    }
+
+    private struct PillButton: View {
+        let configuration: ButtonStyleConfiguration
+        let kind: Kind
+        @State private var isHovered = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let active = isHovered && isEnabled
+            configuration.label
+                .font(.system(size: 13, weight: kind == .plain ? .regular : .semibold))
+                .foregroundColor(kind == .primary ? .black : (kind == .plain && !active ? Look.muted : Look.text))
+                .padding(.horizontal, kind == .plain ? 8 : 16)
+                .frame(height: 32)
+                .background(Capsule().fill(kind == .primary ? Color.white.opacity(active ? 1 : 0.92) : .clear))
+                .overlay(Capsule().strokeBorder(kind == .secondary ? Color.white.opacity(active ? 0.7 : 0.3) : .clear, lineWidth: 1))
+                .contentShape(Capsule())
+                .scaleEffect(configuration.isPressed && isEnabled ? 0.97 : 1)
+                .opacity(isEnabled ? 1 : 0.35)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .onHover { isHovered = $0 }
+        }
     }
 }
 
@@ -420,12 +448,12 @@ private struct SourceHeader: View {
         HStack(spacing: 6) {
             Text(title ?? url.host ?? url.absoluteString)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(Chooser.text.opacity(0.85))
+                .foregroundColor(Look.text.opacity(0.85))
                 .lineLimit(1)
             if title != nil, let host = url.host {
                 Text(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
                     .font(.system(size: 11))
-                    .foregroundColor(Chooser.mutedText)
+                    .foregroundColor(Look.muted)
                     .lineLimit(1)
             }
             Spacer()
@@ -450,21 +478,21 @@ private struct EntryRow<Status: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Chooser.text)
+                    .foregroundColor(Look.text)
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     if item.isAlbum {
                         Text("ALBUM")
                             .font(.system(size: 8.5, weight: .bold))
                             .tracking(0.6)
-                            .foregroundColor(Chooser.orange)
+                            .foregroundColor(Look.muted)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1.5)
-                            .background(Capsule().fill(Chooser.orange.opacity(0.14)))
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Look.fill))
                     }
                     Text([subtitle, detail].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 12))
-                        .foregroundColor(Chooser.mutedText)
+                        .foregroundColor(Look.muted)
                         .lineLimit(1)
                 }
             }
@@ -472,13 +500,18 @@ private struct EntryRow<Status: View>: View {
             if let offset {
                 Text(PlayerState.formatTime(offset))
                     .font(.system(size: 11.5).monospacedDigit())
-                    .foregroundColor(Chooser.mutedText)
+                    .foregroundColor(Look.muted)
             }
             status()
                 .frame(width: 16)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(isHovered ? Look.hover : .clear))
+        .onHover { isHovered = $0 }
     }
+
+    @State private var isHovered = false
 
     private var title: String {
         switch item {
@@ -502,14 +535,14 @@ private struct EntryRow<Status: View>: View {
     }
 }
 
-/// The cover from the service, or a tile in the colors of the app icon until it is found.
+/// The cover from the service, or a gray tile until it is found.
 private struct Cover: View {
     let url: URL?
     let seed: String
     let isAlbum: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         ZStack {
             placeholder
             if let url {
@@ -521,25 +554,14 @@ private struct Cover: View {
             }
         }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
     }
 
-    /// Each entry gets its own mix of raspberry and orange, so a list of tiles is not flat.
     private var placeholder: some View {
-        let hash = seed.unicodeScalars.reduce(UInt32(5381)) { ($0 &<< 5) &+ $0 &+ $1.value }
-        let angle = Double(hash % 360)
-        let mix = Double((hash >> 9) % 100) / 100
-        return ZStack {
-            LinearGradient(
-                colors: [Chooser.raspberry.opacity(0.55 + 0.3 * mix), Chooser.orange.opacity(0.35 + 0.3 * (1 - mix))],
-                startPoint: UnitPoint(x: 0.5 + 0.5 * cos(angle * .pi / 180), y: 0.5 + 0.5 * sin(angle * .pi / 180)),
-                endPoint: UnitPoint(x: 0.5 - 0.5 * cos(angle * .pi / 180), y: 0.5 - 0.5 * sin(angle * .pi / 180))
-            )
-            Color.black.opacity(0.25)
+        ZStack {
+            Look.fill
             Image(systemName: isAlbum ? "opticaldisc" : "music.note")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.white.opacity(0.75))
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(Look.muted)
         }
     }
 }
@@ -548,12 +570,10 @@ private struct EmptyQueue: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Circle().fill(Color.white.opacity(0.001))
-                    .glass(cornerRadius: 42, shadow: .black.opacity(0.7))
+                Circle().fill(Look.fill)
                 Image(systemName: "music.note.list")
                     .font(.system(size: 30, weight: .medium))
-                    .foregroundStyle(LinearGradient(colors: [Chooser.raspberry, Chooser.orange],
-                                                    startPoint: .bottomLeading, endPoint: .topTrailing))
+                    .foregroundColor(Look.muted)
             }
             .frame(width: 84, height: 84)
             .padding(.bottom, 18)
@@ -562,7 +582,7 @@ private struct EmptyQueue: View {
                 .tracking(-0.3)
             Text("Paste a link to a page with tracks, for example a byte.fm show, a DJ set on YouTube, a Spotify playlist or a music blog. Streamlet finds the tracks in the open service and adds them to its queue.")
                 .font(.system(size: 12.5))
-                .foregroundColor(Chooser.mutedText)
+                .foregroundColor(Look.muted)
                 .multilineTextAlignment(.center)
                 .lineSpacing(2)
                 .frame(maxWidth: 330)
@@ -580,18 +600,18 @@ private struct StateIcon: View {
     var body: some View {
         switch state {
         case .unsupported, .pending:
-            Image(systemName: "circle.dotted").foregroundColor(Chooser.mutedText.opacity(0.6))
+            Image(systemName: "circle.dotted").foregroundColor(Look.muted.opacity(0.6))
                 .help("Not searched yet")
         case .resolving:
             ProgressView().controlSize(.mini)
         case .found:
-            Image(systemName: "circle").foregroundColor(Chooser.orange)
+            Image(systemName: "circle").foregroundColor(Look.text.opacity(0.6))
                 .help("Found on \(serviceName ?? "the service"). Double-click to add it to the queue.")
         case .notFound:
-            Image(systemName: "questionmark.circle").foregroundColor(Chooser.mutedText)
+            Image(systemName: "questionmark.circle").foregroundColor(Look.muted)
                 .help("Not found on \(serviceName ?? "this service")")
         case .failed:
-            Image(systemName: "exclamationmark.triangle").foregroundColor(Chooser.mutedText)
+            Image(systemName: "exclamationmark.triangle").foregroundColor(Look.muted)
                 .help("The search failed. Streamlet tries again later.")
         }
     }

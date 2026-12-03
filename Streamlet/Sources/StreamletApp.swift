@@ -304,10 +304,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             )
             window.title = "Import Tracks"
             window.isReleasedWhenClosed = false
-            // Dark like the service chooser: the title bar takes the color of the window.
+            // Dark like the player: the title bar takes the color of the window.
             window.appearance = NSAppearance(named: .darkAqua)
             window.titlebarAppearsTransparent = true
-            window.backgroundColor = NSColor(srgbRed: 0.024, green: 0.024, blue: 0.027, alpha: 1)
+            window.backgroundColor = Theme.panelNS
             window.contentView = NSHostingView(rootView: QueueView(store: FeedStore.shared, model: importModel))
             window.setFrameAutosaveName("StreamletTrackQueue")
             if !window.setFrameUsingName("StreamletTrackQueue") { window.center() }
