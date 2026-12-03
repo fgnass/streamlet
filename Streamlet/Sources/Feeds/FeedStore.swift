@@ -58,8 +58,6 @@ final class FeedStore: ObservableObject {
     /// The services that the user is signed in to, or nil before Streamlet looked.
     @Published private(set) var signedIn: Set<ServiceID>?
 
-    /// Opens a URL in the web player. The app sets it.
-    var open: ((URL) -> Void)?
     /// Opens the web player of another service. The app sets it.
     var switchService: ((ServiceID) -> Void)?
     /// Brings the window of the web player to the front, so the user sees the queue grow.
@@ -79,9 +77,13 @@ final class FeedStore: ObservableObject {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Streamlet", isDirectory: true)
         albumSelection = UserDefaults.standard.string(forKey: "albumSelection").flatMap(AlbumSelection.init) ?? .all
-        entries = load([QueueEntry].self, from: "queue.json") ?? []
+        // The entries are only a buffer for sending: tracks that never went to a queue
+        // and do not wait for one (from the list of older versions) are dropped.
+        let saved = load([QueueEntry].self, from: "queue.json") ?? []
+        entries = saved.filter { $0.sendTo != nil || !$0.sentTo.isEmpty }
         cache = load(ResolverCache.self, from: "resolver-cache.json") ?? ResolverCache()
         if cache.upgrade() { saveCache() }
+        if entries.count != saved.count { saveQueue() }
     }
 
     var canSend: Bool { service.map(ServiceQueue.supports) ?? false }
@@ -101,9 +103,9 @@ final class FeedStore: ObservableObject {
         service != nil && entry.sendTo == service && !isSent(entry)
     }
 
-    // MARK: List
+    // MARK: Adding
 
-    /// Adds the tracks of a page. Items that are in the list already are not added again.
+    /// Adds the tracks of a page. Items that are known already are not added again.
     /// With `send`, all of them go into the queue of the open service. Returns the new entries.
     @discardableResult
     func add(_ candidates: [Candidate], from origin: Origin, send: Bool = false) -> [QueueEntry] {
@@ -134,28 +136,6 @@ final class FeedStore: ObservableObject {
         return new
     }
 
-    func remove(_ ids: Set<UUID>) {
-        entries.removeAll { ids.contains($0.id) }
-        saveQueue()
-    }
-
-    /// Removes the entries that are in the queue of the open service.
-    func removeSent() {
-        entries.removeAll(where: isSent)
-        saveQueue()
-    }
-
-    func removeAll() {
-        entries = []
-        saveQueue()
-    }
-
-    /// Shows the track or album in the web player. This loads a new page, so playback stops.
-    func show(_ entry: QueueEntry) {
-        guard case .found(let url, _) = state(of: entry) else { return }
-        open?(url)
-    }
-
     // MARK: Sending to the service
 
     /// The entries go into the service's queue, in list order, each as soon as it is found.
@@ -171,10 +151,6 @@ final class FeedStore: ObservableObject {
         saveQueue()
         resolvePending()
         sendReady()
-    }
-
-    func sendAll() {
-        send(Set(entries.filter { !isSent($0) }.map(\.id)))
     }
 
     /// Sends the waiting entries up to the first one that is still being searched.

@@ -71,8 +71,8 @@ than 30 minutes, never in the background. Streamlet also loads the icons of thes
 sites from the sites themselves. Then it adds them to
 the queue of the service's player in the open page. The import window shows the
 covers of the found tracks from the image servers of that service (for example
-cdn-images.dzcdn.net, i.scdn.co or googleusercontent.com). The list of imported
-tracks and the search results stay in `~/Library/Application Support/Streamlet`.
+cdn-images.dzcdn.net, i.scdn.co or googleusercontent.com). The imported tracks
+and the search results stay in `~/Library/Application Support/Streamlet`.
 
 To sign out of all services: menu bar item → right-click → Clear Website Data….
 

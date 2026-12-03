@@ -12,7 +12,7 @@ final class ImportModel: ObservableObject {
     /// A short help text under the field
     @Published var hint: String?
     /// What the right side of the window shows
-    @Published var pane = QueuePane.list
+    @Published var pane = QueuePane.allNew
 
     private let loader = PageLoader()
     private var task: Task<Void, Never>?
@@ -60,27 +60,12 @@ final class ImportModel: ObservableObject {
         preview = nil
     }
 
-    /// Adds the tracks to the list. With `send`, they also go into the service's queue.
-    func add(to store: FeedStore, send: Bool) {
+    /// The tracks go into the queue of the open service, each as soon as it is found. The
+    /// preview stays and shows how far they are.
+    func addToQueue(_ store: FeedStore) {
         guard let preview else { return }
-        let added = store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle),
-                              send: send).count
-        let skipped = preview.candidates.count - added
+        store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle), send: true)
         error = nil
-        if !send {
-            // The tracks wait in the list: show it.
-            pane = .list
-            hint = Self.addedText(added, skipped: skipped)
-        }
-        self.preview = nil
-        urlText = ""
-    }
-
-    /// "Added 12 tracks to the list. 3 were in it already."
-    static func addedText(_ added: Int, skipped: Int) -> String {
-        var text = added == 1 ? "Added 1 track to the list." : "Added \(added) tracks to the list."
-        if skipped > 0 { text += skipped == 1 ? " 1 was in it already." : " \(skipped) were in it already." }
-        return text
     }
 }
 
@@ -97,7 +82,6 @@ private enum Look {
 
 /// What the right side of the window shows
 enum QueuePane: Hashable {
-    case list
     case allNew
     case source(UUID)
 }
@@ -108,7 +92,6 @@ struct QueueView: View {
     @ObservedObject var store: FeedStore
     @ObservedObject var model: ImportModel
     @ObservedObject var sources: SourceStore
-    @State private var selection = Set<UUID>()
     @FocusState private var urlFieldFocused: Bool
 
     var body: some View {
@@ -135,8 +118,6 @@ struct QueueView: View {
                         }
                     } else {
                         switch model.pane {
-                        case .list:
-                            queueList
                         case .allNew:
                             SourceItemsView(store: store, sources: sources, sourceID: nil, pane: $model.pane)
                         case .source(let id):
@@ -212,142 +193,6 @@ struct QueueView: View {
         }
     }
 
-    // MARK: List
-
-    private var queueList: some View {
-        VStack(spacing: 0) {
-            if store.entries.isEmpty {
-                EmptyQueue()
-            } else {
-                List(selection: $selection) {
-                    ForEach(groups, id: \.id) { group in
-                        Section {
-                            ForEach(group.entries) { entry in
-                                EntryRow(item: entry.item, artwork: store.artwork(of: entry),
-                                         detail: detail(of: entry), offset: entry.origin.offset) {
-                                    status(of: entry)
-                                }
-                                .opacity(store.isSent(entry) ? 0.45 : 1)
-                                .tag(entry.id)
-                                .listRowSeparator(.hidden)
-                            }
-                        } header: {
-                            SourceHeader(title: group.origin.pageTitle, url: group.origin.pageURL)
-                                .background(Look.background.padding(.horizontal, -40).padding(.vertical, -4))
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .contextMenu(forSelectionType: UUID.self) { ids in
-                    if let service = store.service, store.canSend {
-                        Button("Add to \(service.name) Queue") { store.send(ids) }
-                    }
-                    if ids.count == 1, let entry = store.entries.first(where: { ids.contains($0.id) }) {
-                        if let service = store.service {
-                            Button("Show in \(service.name)") { store.show(entry) }
-                                .disabled(!store.state(of: entry).isFound)
-                        }
-                        Button("Open Source Page") { NSWorkspace.shared.open(entry.origin.pageURL) }
-                    }
-                    Divider()
-                    Button("Remove") { store.remove(ids) }
-                } primaryAction: { ids in
-                    store.send(ids)
-                }
-                .onDeleteCommand { store.remove(selection) }
-            }
-            Hairline()
-            footer
-        }
-    }
-
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let error = store.sendError {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 12))
-                    .foregroundColor(Look.danger)
-            }
-            HStack(spacing: 12) {
-                ServiceMenu(store: store)
-                Text(summary)
-                    .font(.system(size: 12))
-                    .foregroundColor(Look.muted)
-                    .lineLimit(1)
-                    .help(store.service.map { "Found on \($0.name)" } ?? "")
-                Spacer(minLength: 8)
-                if store.entries.contains(where: { $0.item.isAlbum && !store.isSent($0) }) {
-                    AlbumSelectionPicker(store: store)
-                }
-                Menu {
-                    Button("Remove Added Tracks") { store.removeSent() }
-                        .disabled(!store.entries.contains(where: store.isSent))
-                    Button("Remove All") { store.removeAll() }
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .help("Remove tracks from the list")
-                .fixedSize()
-                .tint(Look.muted)
-                .disabled(store.entries.isEmpty)
-                if let service = store.service, store.canSend {
-                    Button("Add All") { store.sendAll() }
-                        .buttonStyle(PillButtonStyle())
-                        .focusable(false)
-                        .help("Adds all tracks to the \(service.name) queue")
-                        .disabled(!store.entries.contains { !store.isSent($0) && !store.isWaiting($0) })
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
-    /// Entries in a row from the same page share a header.
-    private var groups: [(id: UUID, origin: Origin, entries: [QueueEntry])] {
-        var result: [(id: UUID, origin: Origin, entries: [QueueEntry])] = []
-        for entry in store.entries {
-            if let last = result.last, last.origin.pageURL == entry.origin.pageURL {
-                result[result.count - 1].entries.append(entry)
-            } else {
-                result.append((entry.id, entry.origin, [entry]))
-            }
-        }
-        return result
-    }
-
-    private func detail(of entry: QueueEntry) -> String? {
-        guard entry.item.isAlbum else { return nil }
-        if case .found(_, let count?) = store.state(of: entry) {
-            return count == 1 ? "1 track" : "\(count) tracks"
-        }
-        return nil
-    }
-
-    @ViewBuilder
-    private func status(of entry: QueueEntry) -> some View {
-        let state = store.state(of: entry)
-        if store.isSent(entry) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(Look.accent)
-                .help("In the \(store.service?.name ?? "service") queue")
-        } else if store.isWaiting(entry), !state.isFound {
-            ProgressView().controlSize(.mini).help("Goes to the queue when found")
-        } else {
-            StateIcon(state: state, serviceName: store.service?.name)
-        }
-    }
-
-    private var summary: String {
-        let open = store.entries.filter { !store.isSent($0) }
-        guard let service = store.service else { return "\(open.count) open · Open a service" }
-        guard store.canSend else { return "\(open.count) open · \(service.name) is not supported yet" }
-        let found = open.filter { store.state(of: $0).isFound }.count
-        return "\(open.count) open · \(found) found"
-    }
 }
 
 // MARK: - Preview
@@ -392,7 +237,9 @@ private struct PreviewList: View {
             .padding(.bottom, 6)
             List {
                 ForEach(Array(preview.candidates.enumerated()), id: \.offset) { _, candidate in
-                    EntryRow(item: candidate.item, artwork: store.artwork(of: candidate.item), detail: nil, offset: candidate.offset) { EmptyView() }
+                    EntryRow(item: candidate.item, artwork: store.artwork(of: candidate.item), detail: nil, offset: candidate.offset) {
+                        ItemStatus(store: store, item: candidate.item)
+                    }
                         .listRowSeparator(.hidden)
                 }
             }
@@ -405,28 +252,27 @@ private struct PreviewList: View {
                     AlbumSelectionPicker(store: store)
                 }
                 Spacer()
-                Button("Cancel") { model.cancel() }
+                Button(previewIsAdded ? "Close" : "Cancel") { model.cancel() }
                     .buttonStyle(PillButtonStyle(kind: .plain))
                     .keyboardShortcut(.cancelAction)
                     .focusable(false)
-                if let service = store.service, store.canSend {
-                    Button("Add to List") { model.add(to: store, send: false) }
-                        .buttonStyle(PillButtonStyle(kind: .secondary))
-                        .focusable(false)
-                    Button("Add to Queue") { model.add(to: store, send: true) }
-                        .buttonStyle(PillButtonStyle())
-                        .help("Adds the tracks to the list and to the \(service.name) queue")
-                        .keyboardShortcut(.defaultAction)
-                        .focusable(false)
-                } else {
-                    Button("Add to List") { model.add(to: store, send: false) }
-                        .buttonStyle(PillButtonStyle())
-                        .keyboardShortcut(.defaultAction)
-                        .focusable(false)
-                }
+                Button("Add to Queue") { model.addToQueue(store) }
+                    .buttonStyle(PillButtonStyle())
+                    .help(store.service.map { "Adds the tracks to the \($0.name) queue" } ?? "Open a service first")
+                    .keyboardShortcut(.defaultAction)
+                    .focusable(false)
+                    .disabled(!store.canSend)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+        }
+    }
+
+    /// True when the tracks of the preview went to the queue
+    private var previewIsAdded: Bool {
+        guard let service = store.service else { return false }
+        return preview.candidates.allSatisfy { candidate in
+            store.entries.contains { $0.item == candidate.item && ($0.sentTo.contains(service) || $0.sendTo == service) }
         }
     }
 
@@ -706,30 +552,35 @@ private struct Cover: View {
     }
 }
 
-private struct EmptyQueue: View {
+/// Where a track is: in the queue, on its way, not found, or new on its page
+private struct ItemStatus: View {
+    @ObservedObject var store: FeedStore
+    let item: QueueItem
+    var isNew = false
+
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                Circle().fill(Look.fill)
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundColor(Look.muted)
+        if let entry = store.entries.first(where: { $0.item == item }) {
+            let state = store.state(of: entry)
+            if store.isSent(entry) {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(Look.accent)
+                    .help("In the \(store.service?.name ?? "service") queue")
+            } else if store.isWaiting(entry) {
+                ProgressView().controlSize(.mini).help("Goes to the queue when found")
+            } else if state == .notFound || state == .failed {
+                StateIcon(state: state, serviceName: store.service?.name)
+            } else {
+                newDot
             }
-            .frame(width: 84, height: 84)
-            .padding(.bottom, 18)
-            Text("No tracks yet")
-                .font(.system(size: 17, weight: .semibold))
-                .tracking(-0.3)
-            Text("Paste a link to a page with tracks, for example a byte.fm show, a DJ set on YouTube, a Spotify playlist or a music blog. Streamlet finds the tracks in the open service and adds them to its queue.")
-                .font(.system(size: 12.5))
-                .foregroundColor(Look.muted)
-                .multilineTextAlignment(.center)
-                .lineSpacing(2)
-                .frame(maxWidth: 330)
-                .padding(.top, 6)
+        } else {
+            newDot
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var newDot: some View {
+        if isNew {
+            Circle().fill(Look.accent).frame(width: 7, height: 7).help("New since you looked last time")
+        }
     }
 }
 
@@ -770,10 +621,6 @@ private struct SourceSidebar: View {
     var body: some View {
         List(selection: Binding<QueuePane?>(get: { pane }, set: { if let value = $0 { pane = value } })) {
             Section {
-                row("List", count: store.entries.filter { !store.isSent($0) }.count, isNew: false) {
-                    Image(systemName: "music.note.list")
-                }
-                .tag(QueuePane.list)
                 row("All New", count: sources.newCount, isNew: true, isLoading: sources.loadingID != nil) {
                     Image(systemName: "sparkles")
                 }
@@ -920,8 +767,6 @@ private struct SourceItemsView: View {
     let sourceID: UUID?
     @Binding var pane: QueuePane
     @State private var selection = Set<String>()
-    /// A short message after tracks went to the list
-    @State private var notice: String?
 
     private struct Row: Identifiable {
         let id: String
@@ -972,12 +817,10 @@ private struct SourceItemsView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .contextMenu(forSelectionType: String.self) { ids in
-                    if let service = store.service, store.canSend {
-                        Button("Add to \(service.name) Queue") { add(ids, send: true) }
-                    }
-                    Button("Add to List") { add(ids, send: false) }
+                    Button("Add to \(store.service?.name ?? "") Queue") { add(ids) }
+                        .disabled(!store.canSend)
                 } primaryAction: { ids in
-                    add(ids, send: store.canSend)
+                    if store.canSend { add(ids) }
                 }
             }
             Hairline()
@@ -1069,27 +912,11 @@ private struct SourceItemsView: View {
                 AlbumSelectionPicker(store: store)
             }
             Spacer()
-            if let notice {
-                Button { pane = .list } label: {
-                    Label(notice, systemImage: "checkmark")
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundColor(Look.muted)
-                .help("Show the list")
-                .transition(.opacity)
-            }
-            Button("Add to List") { add(targetIDs, send: false) }
-                .buttonStyle(PillButtonStyle(kind: store.canSend ? .secondary : .primary))
+            Button(primaryTitle) { add(targetIDs) }
+                .buttonStyle(PillButtonStyle())
                 .focusable(false)
-                .disabled(targetIDs.isEmpty)
-            if let service = store.service, store.canSend {
-                Button(primaryTitle) { add(targetIDs, send: true) }
-                    .buttonStyle(PillButtonStyle())
-                    .focusable(false)
-                    .help("Adds the tracks to the list and to the \(service.name) queue")
-                    .disabled(targetIDs.isEmpty)
-            }
+                .help(store.service.map { "Adds the tracks to the \($0.name) queue" } ?? "Open a service first")
+                .disabled(targetIDs.isEmpty || !store.canSend)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -1108,14 +935,8 @@ private struct SourceItemsView: View {
         return allRows.contains { $0.source.isNew($0.candidate.item) } ? "Add New to Queue" : "Add All to Queue"
     }
 
-    @ViewBuilder
     private func status(of row: Row) -> some View {
-        if let entry = store.entries.first(where: { $0.item == row.candidate.item }), store.isSent(entry) {
-            Image(systemName: "checkmark.circle.fill").foregroundColor(Look.accent)
-                .help("In the \(store.service?.name ?? "service") queue")
-        } else if row.source.isNew(row.candidate.item) {
-            Circle().fill(Look.accent).frame(width: 7, height: 7).help("New since you looked last time")
-        }
+        ItemStatus(store: store, item: row.candidate.item, isNew: row.source.isNew(row.candidate.item))
     }
 
     private func subtitle(of source: Source) -> String {
@@ -1137,24 +958,15 @@ private struct SourceItemsView: View {
         return "\(count) new from \(from) \(from == 1 ? "source" : "sources")"
     }
 
-    /// Adds tracks in page order, each source with its own origin.
-    private func add(_ ids: Set<String>, send: Bool) {
-        var added = 0, total = 0
+    /// Adds tracks to the queue in page order, each source with its own origin.
+    private func add(_ ids: Set<String>) {
         for source in shownSources {
             let chosen = rows(of: source).filter { ids.contains($0.id) }.map(\.candidate)
             guard !chosen.isEmpty else { continue }
-            total += chosen.count
-            added += store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), send: send).count
+            store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), send: true)
             sources.markSeen(chosen.map(\.item), in: source.id)
         }
         selection = []
-        guard !send else { return }
-        let text = ImportModel.addedText(added, skipped: total - added)
-        withAnimation { notice = text }
-        Task {
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            if notice == text { withAnimation { notice = nil } }
-        }
     }
 
     private func showItems() {

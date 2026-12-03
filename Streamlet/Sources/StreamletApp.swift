@@ -285,10 +285,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             .receive(on: RunLoop.main)
             .sink { service in MainActor.assumeIsolated { store.service = service } }
             .store(in: &cancellables)
-        store.open = { [weak self] url in
-            guard let webView = self?.webViewController?.webView else { return }
-            webView.load(URLRequest(url: url))
-        }
         store.serviceWebView = { [weak self] in self?.webViewController?.webView }
         store.switchService = { [weak self] service in
             self?.playerState.connectToService(url: service.homeURL)
