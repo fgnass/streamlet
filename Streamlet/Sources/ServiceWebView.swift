@@ -31,6 +31,7 @@ struct ServiceWebView: NSViewRepresentable {
                 guard let self, let webView else { return }
                 if let image, Self.showsContent(image) {
                     self.parent.playerState.isServicePageLoading = false
+                    self.readPageColor(of: webView)
                 } else {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.waitForContent(in: webView) }
                 }
@@ -97,42 +98,41 @@ struct ServiceWebView: NSViewRepresentable {
 
         // MARK: Title bar fill
 
-        private var edgeTimer: Timer?
-        private var lastEdgeSignature: Data?
-
-        /// The title bar above the page shows the top row of the page's pixels, stretched.
-        /// This matches any page: plain colors, gradients and background images.
-        func startEdgeSampling(_ webView: WKWebView) {
-            stopEdgeSampling()
-            let timer = Timer(timeInterval: 1, repeats: true) { [weak self, weak webView] _ in
-                guard let self, let webView else { return }
-                self.sampleEdge(of: webView)
+        /// Finds the background color at the top of the page: the first element with an
+        /// opaque background under the top edge, else the color of the body or the page.
+        /// A canvas turns any CSS color into RGB.
+        static let pageColorScript = """
+        (function() {
+          var ctx = document.createElement('canvas').getContext('2d');
+          function rgb(color) {
+            if (!color) return null;
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillStyle = 'rgba(0,0,0,0)';
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, 1, 1);
+            var d = ctx.getImageData(0, 0, 1, 1).data;
+            return d[3] > 200 ? [d[0], d[1], d[2]] : null;
+          }
+          function background(el) {
+            for (; el && el.nodeType === 1; el = el.parentElement) {
+              var c = rgb(getComputedStyle(el).backgroundColor);
+              if (c) return c;
             }
-            RunLoop.main.add(timer, forMode: .common)
-            edgeTimer = timer
-        }
+            return null;
+          }
+          return background(document.elementFromPoint(innerWidth / 2, 1))
+            || background(document.body) || rgb(getComputedStyle(document.documentElement).backgroundColor);
+        })();
+        """
 
-        func stopEdgeSampling() {
-            edgeTimer?.invalidate()
-            edgeTimer = nil
-        }
-
-        private func sampleEdge(of webView: WKWebView) {
-            // Only while the window shows, and never while the page is still empty.
-            guard let window = webView.window, window.isVisible, window.occlusionState.contains(.visible),
-                  webView.bounds.width > 0, !webView.isLoading || webView.estimatedProgress > 0.5
-            else { return }
-            let config = WKSnapshotConfiguration()
-            // WKWebView is flipped: y = 0 is the top edge of the page.
-            config.rect = CGRect(x: 0, y: 0, width: webView.bounds.width, height: 1)
-            config.snapshotWidth = NSNumber(value: Double(min(webView.bounds.width, 320)))
-            webView.takeSnapshot(with: config) { [weak self] image, _ in
-                guard let self, let image,
-                      let signature = image.tiffRepresentation
-                else { return }
-                guard signature != self.lastEdgeSignature else { return }
-                self.lastEdgeSignature = signature
-                withAnimation(.easeInOut(duration: 0.3)) { self.parent.playerState.pageEdge = image }
+        /// Reads the color once, when the page shows content. The title bar keeps it: a
+        /// color that follows the page would flicker while the page scrolls.
+        private func readPageColor(of webView: WKWebView) {
+            webView.evaluateJavaScript(Self.pageColorScript) { [weak self] result, _ in
+                guard let self, let parts = result as? [NSNumber], parts.count == 3 else { return }
+                let color = NSColor(srgbRed: CGFloat(parts[0].doubleValue) / 255, green: CGFloat(parts[1].doubleValue) / 255,
+                                    blue: CGFloat(parts[2].doubleValue) / 255, alpha: 1)
+                withAnimation(.easeInOut(duration: 0.3)) { self.parent.playerState.pageColor = color }
             }
         }
 
@@ -260,7 +260,6 @@ struct ServiceWebView: NSViewRepresentable {
         context.coordinator.mainWebView = view
         DispatchQueue.main.async { self.webView = view }
         if let url = url { view.load(URLRequest(url: url)) }
-        context.coordinator.startEdgeSampling(view)
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             if let window = view.window {
@@ -284,7 +283,6 @@ struct ServiceWebView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
-        coordinator.stopEdgeSampling()
         nsView.stopLoading()
         nsView.navigationDelegate = nil
         nsView.uiDelegate = nil

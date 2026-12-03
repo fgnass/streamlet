@@ -36,17 +36,10 @@ struct StreamingContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         // The page starts below the title bar: the title bar takes the clicks
                         // there (to drag the window), so the page could not get them.
-                        // The title bar continues the top edge of the page.
+                        // The title bar has the background color of the page.
                         .background(
-                            ZStack {
-                                Color(nsColor: .windowBackgroundColor)
-                                if let edge = playerState.pageEdge {
-                                    Image(nsImage: edge)
-                                        .resizable()
-                                        .interpolation(.medium)
-                                }
-                            }
-                            .ignoresSafeArea()
+                            Color(nsColor: playerState.pageColor ?? .windowBackgroundColor)
+                                .ignoresSafeArea()
                         )
                     } else {
                         ServiceChooserView(playerState: playerState)

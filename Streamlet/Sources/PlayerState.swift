@@ -46,8 +46,9 @@ class PlayerState: ObservableObject {
     }
     /// True when the playing element is a video with a picture, or when a video plays beside it.
     @Published var hasVideo: Bool = false
-    /// The top row of pixels of the service page. The title bar of the web player shows it, stretched.
-    @Published var pageEdge: NSImage? = nil
+    /// The background color at the top of the service page, read once when the page has
+    /// loaded. The title bar of the web player shows it.
+    @Published var pageColor: NSColor? = nil
 
     /// The cover of the current track, loaded once for all views.
     @Published private(set) var artwork: NSImage?
@@ -385,6 +386,7 @@ class PlayerState: ObservableObject {
         dataSource = .webService(url: url)
         isConnectedToService = true
         isServicePageLoading = true
+        pageColor = nil
         UserDefaults.standard.set(url, forKey: Self.lastServiceKey)
         // Favicon URL will be extracted from DOM when page loads
     }
