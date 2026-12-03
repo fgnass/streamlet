@@ -87,6 +87,8 @@ final class FeedStore: ObservableObject {
             let items = Set(candidates.map(\.item))
             for index in entries.indices where !entries[index].sentTo.contains(target) && items.contains(entries[index].item) {
                 entries[index].sendTo = target
+                // A search that failed before gets a new try.
+                failedIDs.remove(entries[index].id)
             }
         }
         saveQueue()
@@ -126,6 +128,8 @@ final class FeedStore: ObservableObject {
         for index in entries.indices where ids.contains(entries[index].id) && !entries[index].sentTo.contains(service) {
             entries[index].sendTo = service
         }
+        // A search that failed before, for example while the page was loading, gets a new try.
+        failedIDs.subtract(ids)
         saveQueue()
         resolvePending()
         sendReady()
@@ -209,7 +213,9 @@ final class FeedStore: ObservableObject {
             // Spotify is searched in its open page, with the player's own queries.
             let webView = serviceWebView
             return SpotifyAdapter(client: SpotifyPage.Client { webView?() })
-        case .youtubeMusic: return nil
+        case .youtubeMusic:
+            let webView = serviceWebView
+            return YouTubeMusicAdapter(client: YouTubeMusicPage.Client { webView?() })
         }
     }
 

@@ -21,7 +21,7 @@ enum ServiceQueue {
     }
 
     static func supports(_ service: ServiceID) -> Bool {
-        service == .deezer || service == .spotify
+        true
     }
 
     /// The ids that the service needs for a search result, in playing order.
@@ -30,7 +30,7 @@ enum ServiceQueue {
         switch service {
         case .deezer: id = DeezerAdapter.trackID
         case .spotify: id = SpotifyAdapter.trackURI
-        case .youtubeMusic: return []
+        case .youtubeMusic: id = YouTubeMusicAdapter.videoID
         }
         switch result {
         case .track(let hit): return id(hit.url).map { [$0] } ?? []
@@ -57,7 +57,8 @@ enum ServiceQueue {
             script = "if (!window.__streamletSpotify) return { error: 'Reload the Spotify page.' };" +
                 "return await window.__streamletSpotify.addToQueue(ids);"
         case .youtubeMusic:
-            throw QueueError.unsupported(service)
+            ids = trackIDs.filter { $0.count == 11 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } }
+            script = YouTubeMusicPage.queueScript
         }
         guard !ids.isEmpty else { return 0 }
         let value = try await webView.callAsyncJavaScript(script, arguments: ["ids": ids], in: nil, contentWorld: .page)
