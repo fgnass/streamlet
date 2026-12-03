@@ -14,8 +14,14 @@ if [[ "$MODE" == release ]]; then
 else
   ARCH="${STREAMLET_ARCH:-$(uname -m)}"
 fi
-swift build -c release --arch "$ARCH"
-BIN="$(swift build -c release --arch "$ARCH" --show-bin-path)/Streamlet"
+# STREAMLET_BRIDGE=1 adds the debug bridge (see DebugBridge.swift). Never for a release.
+FLAGS=()
+if [[ "${STREAMLET_BRIDGE:-}" == 1 ]]; then
+  [[ "$MODE" == release ]] && { echo "No debug bridge in a release" >&2; exit 1; }
+  FLAGS=(-Xswiftc -DSTREAMLET_BRIDGE)
+fi
+swift build -c release --arch "$ARCH" "${FLAGS[@]}"
+BIN="$(swift build -c release --arch "$ARCH" "${FLAGS[@]}" --show-bin-path)/Streamlet"
 
 APP=build/Streamlet.app
 rm -rf "$APP"

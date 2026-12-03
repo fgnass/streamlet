@@ -61,6 +61,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         setupMenuBar()
         setupPlayers()
         MainActor.assumeIsolated { setupFeeds() }
+        #if STREAMLET_BRIDGE
+        MainActor.assumeIsolated { DebugBridge.shared.start(self) }
+        #endif
         
         // Open empty streaming window at startup
         openEmptyStreamingWindow()

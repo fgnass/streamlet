@@ -250,6 +250,10 @@ struct ServiceWebView: NSViewRepresentable {
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         view.customUserAgent = Coordinator.userAgent
+        #if STREAMLET_BRIDGE
+        // Safari's Web Inspector can open the page too (Develop menu).
+        if #available(macOS 13.3, *) { view.isInspectable = true }
+        #endif
         context.coordinator.mainWebView = view
         DispatchQueue.main.async { self.webView = view }
         if let url = url { view.load(URLRequest(url: url)) }
@@ -310,6 +314,9 @@ final class WebViewController: WebViewControl {
 
     /// Remembers which frame sent what, so commands can go back to that frame.
     func noteMessage(_ body: [String: Any], from frame: WKFrameInfo) {
+        #if STREAMLET_BRIDGE
+        MainActor.assumeIsolated { DebugBridge.shared.noteFrame(frame) }
+        #endif
         if body["reset"] != nil, frame.isMainFrame { forgetFrames() }
         if let handlers = body["handlers"] as? [Any], !handlers.isEmpty { sessionFrame = frame }
         if (body["isPlaying"] as? Bool) == true { mediaFrame = frame }
