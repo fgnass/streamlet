@@ -253,7 +253,8 @@ struct MarqueeText: View {
                     if overflow { label }
                 }
                 .offset(x: offset)
-                .frame(width: geometry.size.width, alignment: .leading)
+                // A GeometryReader puts its content at the top: the text is centered in the height.
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
             }
             .clipped()
             .mask(

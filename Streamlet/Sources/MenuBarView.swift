@@ -276,15 +276,19 @@ struct MenuBarView: View {
                                 Color.clear.frame(width: 8)
                             }
 
-                            if fixedSongInfoWidth {
-                                // Fixed width: text that does not fit scrolls from time to time.
-                                MarqueeText(text: songInfoText, font: .system(size: 13), color: .primary, pause: 8)
-                                    .frame(width: CGFloat(songInfoWidth), height: 22)
-                            } else {
-                                Text(songInfoText)
-                                    .font(.system(size: 13))
-                                    .lineLimit(1)
+                            Group {
+                                if fixedSongInfoWidth {
+                                    // Fixed width: text that does not fit scrolls from time to time.
+                                    MarqueeText(text: songInfoText, font: .system(size: 13), color: .primary, pause: 8)
+                                        .frame(width: CGFloat(songInfoWidth), height: 22)
+                                } else {
+                                    Text(songInfoText)
+                                        .font(.system(size: 13))
+                                        .lineLimit(1)
+                                }
                             }
+                            // The text of the system (the clock, for example) sits 1 point above the middle.
+                            .offset(y: -1)
                         }
 
                         if shouldShowProgress {
