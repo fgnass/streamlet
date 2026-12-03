@@ -160,7 +160,7 @@ struct ServiceChooserView: View {
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 44)
-                .glass(cornerRadius: 12, edge: error == nil ? nil : Chooser.danger.opacity(0.75))
+                .sunken(cornerRadius: 12, edge: error == nil ? nil : Chooser.danger.opacity(0.75))
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .stroke(Chooser.orange, lineWidth: 2)
@@ -353,6 +353,44 @@ private extension View {
 
     func glass<S: InsettableShape>(_ shape: S, highlighted: Bool = false, shadow: Color = Color.black.opacity(0.9)) -> some View {
         modifier(GlassModifier(shape: shape, highlightDepth: 14, highlighted: highlighted, shadow: shadow))
+    }
+}
+
+/// A field that goes into the surface: a darker fill, a shadow inside at the top and a
+/// thin light on the lower edge, where the light from above catches it.
+private struct SunkenModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    var edge: Color?
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(shape.fill(Color.black.opacity(0.38)))
+            .overlay(
+                shape
+                    .stroke(Color.black.opacity(0.75), lineWidth: 6)
+                    .blur(radius: 4)
+                    .offset(y: 2.5)
+                    .mask(shape)
+                    .allowsHitTesting(false)
+            )
+            .overlay(
+                shape.strokeBorder(
+                    edge.map { AnyShapeStyle($0) } ?? AnyShapeStyle(LinearGradient(
+                        colors: [Color.black.opacity(0.45), Color.white.opacity(0.03), Color.white.opacity(0.11)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+            )
+    }
+}
+
+private extension View {
+    func sunken(cornerRadius: CGFloat, edge: Color? = nil) -> some View {
+        modifier(SunkenModifier(cornerRadius: cornerRadius, edge: edge))
     }
 }
 
