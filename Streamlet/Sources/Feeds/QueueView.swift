@@ -105,7 +105,10 @@ struct QueueView: View {
         .environment(\.colorScheme, .dark)
         .tint(Look.accent)
         .frame(minWidth: 460, minHeight: 380)
-        .onAppear { urlFieldFocused = true }
+        .onAppear {
+            urlFieldFocused = true
+            store.refreshSignIns()
+        }
         .onReceive(model.$preview) { preview in
             store.previewItems = preview?.candidates.map(\.item) ?? []
         }
@@ -150,6 +153,14 @@ struct QueueView: View {
                         .disabled(model.url == nil)
                 }
             }
+            HStack(spacing: 4) {
+                Text("Import into")
+                    .font(.system(size: 12))
+                    .foregroundColor(Look.muted)
+                ServiceMenu(store: store)
+                Spacer()
+            }
+            .padding(.leading, 14)
             if let error = model.error {
                 Text(error)
                     .font(.system(size: 12))
@@ -391,6 +402,66 @@ private struct AlbumSelectionPicker: View {
         case .all: return "All Tracks"
         case .mostPlayed: return "Top Track"
         case .twoMostPlayed: return "Top 2 Tracks"
+        }
+    }
+}
+
+/// The service that the tracks go to. Another service opens in the web player, because
+/// the queue belongs to its page. Services without sign-in come last.
+private struct ServiceMenu: View {
+    @ObservedObject var store: FeedStore
+    @State private var pending: ServiceID?
+
+    var body: some View {
+        Menu {
+            ForEach(services, id: \.self) { service in
+                Button {
+                    choose(service)
+                } label: {
+                    if service == store.service {
+                        Label(title(of: service), systemImage: "checkmark")
+                    } else {
+                        Text(title(of: service))
+                    }
+                }
+            }
+        } label: {
+            Text(store.service?.name ?? "Choose a Service")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .tint(Look.text)
+        .help("The service that gets the tracks. Another service opens in the player.")
+        .onAppear { store.refreshSignIns() }
+        .confirmationDialog("Open \(pending?.name ?? "")?", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        )) {
+            Button("Open \(pending?.name ?? "")") {
+                if let pending { store.switchService?(pending) }
+                pending = nil
+            }
+            Button("Cancel", role: .cancel) { pending = nil }
+        } message: {
+            Text("The playback in \(store.service?.name ?? "the player") stops.")
+        }
+    }
+
+    private var services: [ServiceID] {
+        let signedIn = store.signedIn ?? Set(ServiceID.allCases)
+        return ServiceID.allCases.filter(signedIn.contains) + ServiceID.allCases.filter { !signedIn.contains($0) }
+    }
+
+    private func title(of service: ServiceID) -> String {
+        guard let signedIn = store.signedIn, !signedIn.contains(service) else { return service.name }
+        return "\(service.name) – not signed in"
+    }
+
+    private func choose(_ service: ServiceID) {
+        guard service != store.service else { return }
+        if store.isPlaying() {
+            pending = service
+        } else {
+            store.switchService?(service)
         }
     }
 }

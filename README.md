@@ -63,7 +63,9 @@ for the artists and titles of their tracks (youtube.com, open.spotify.com,
 bandcamp.com, api.deezer.com), without cookies. To find the tracks in the open
 service, it sends their artists and titles to that service, for example to
 api.deezer.com. It does this already while it shows the tracks of a page, before
-you add them. Then it adds them to
+you add them. To show which services you are signed in to, Streamlet looks at the
+names of the sign-in cookies in its own web data (for example `arl` for Deezer). It
+never reads their values. Then it adds them to
 the queue of the service's player in the open page. The import window shows the
 covers of the found tracks from the image servers of that service (for example
 cdn-images.dzcdn.net, i.scdn.co or googleusercontent.com). The list of imported

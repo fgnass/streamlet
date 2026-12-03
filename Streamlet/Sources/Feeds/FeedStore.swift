@@ -41,17 +41,28 @@ final class FeedStore: ObservableObject {
         }
     }
     private var failedPreviewItems = Set<QueueItem>()
+    /// Failed searches per item. A search fails also while the page of the service still
+    /// starts, so it is tried a few times before the item counts as failed.
+    private var failures: [QueueItem: Int] = [:]
     /// The service that is open now.
     @Published var service: ServiceID? {
         didSet {
             guard service != oldValue else { return }
             failedIDs = []
+            failures = [:]
             resolvePending()
         }
     }
 
+    /// The services that the user is signed in to, or nil before Streamlet looked.
+    @Published private(set) var signedIn: Set<ServiceID>?
+
     /// Opens a URL in the web player. The app sets it.
     var open: ((URL) -> Void)?
+    /// Opens the web player of another service. The app sets it.
+    var switchService: ((ServiceID) -> Void)?
+    /// True while the web player plays. The app sets it.
+    var isPlaying: () -> Bool = { false }
     /// The web view of the service page. The app sets it.
     var serviceWebView: (() -> WKWebView?)?
 
@@ -70,6 +81,11 @@ final class FeedStore: ObservableObject {
     }
 
     var canSend: Bool { service.map(ServiceQueue.supports) ?? false }
+
+    /// Looks again which services the user is signed in to.
+    func refreshSignIns() {
+        Task { signedIn = await ServiceLogin.signedIn() }
+    }
 
     /// The entry is in the queue of the open service.
     func isSent(_ entry: QueueEntry) -> Bool {
@@ -261,8 +277,13 @@ final class FeedStore: ObservableObject {
                 // The service can change during the search: the result belongs to the old one.
                 guard self.service == service else { continue }
                 if let result {
+                    self.failures[next.item] = nil
                     self.cache.store(result, for: next.item, service: service)
                     self.saveCache()
+                } else if self.failures[next.item, default: 0] < 3 {
+                    self.failures[next.item, default: 0] += 1
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    continue
                 } else if let id = next.entryID {
                     self.failedIDs.insert(id)
                 } else {

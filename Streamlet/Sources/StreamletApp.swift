@@ -274,10 +274,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
 
     @MainActor private func setupFeeds() {
         let store = FeedStore.shared
-        // Tracks are found in the service that is open, and play there.
-        playerState.$dataSource
-            .map { source -> ServiceID? in
-                guard case .webService(let url) = source, let host = URL(string: url)?.host else { return nil }
+        // Tracks are found in the service that is open, and play there. The service counts
+        // when its page is there: before, it cannot search or take tracks.
+        playerState.$dataSource.combineLatest(playerState.$isServicePageLoading)
+            .map { source, isLoading -> ServiceID? in
+                guard !isLoading, case .webService(let url) = source, let host = URL(string: url)?.host else { return nil }
                 return ServiceID.forHost(host)
             }
             .removeDuplicates()
@@ -289,6 +290,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             webView.load(URLRequest(url: url))
         }
         store.serviceWebView = { [weak self] in self?.webViewController?.webView }
+        store.switchService = { [weak self] service in
+            self?.playerState.connectToService(url: service.homeURL)
+            self?.playerState.isShowingServiceChooserOverlay = false
+        }
+        store.isPlaying = { [weak self] in self?.playerState.isPlaying ?? false }
     }
 
     /// The window to import tracks from a page, with the list of imported tracks.
