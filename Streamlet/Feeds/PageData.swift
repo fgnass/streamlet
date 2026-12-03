@@ -73,17 +73,25 @@ public struct SpotifyTrack: Codable, Equatable {
 
 /// Any web page: its structured data and its content in reading order.
 public struct GenericPage: Codable, Equatable {
-    /// One piece of content: lines of text, or a link or embedded player.
+    /// One piece of content: lines of text, a link or embedded player, or a card that
+    /// names its artist and title.
     public struct Part: Codable, Equatable {
         public var lines: [String]?
         public var link: String?
-        /// The text of the link or the title of the embedded player.
+        /// The text of the link, the title of the embedded player, or the title of the card.
         public var title: String?
+        /// The artist of a card
+        public var artist: String?
+        /// "album" or "track", for a card
+        public var kind: String?
 
-        public init(lines: [String]? = nil, link: String? = nil, title: String? = nil) {
+        public init(lines: [String]? = nil, link: String? = nil, title: String? = nil,
+                    artist: String? = nil, kind: String? = nil) {
             self.lines = lines
             self.link = link
             self.title = title
+            self.artist = artist
+            self.kind = kind
         }
     }
 

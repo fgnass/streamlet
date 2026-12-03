@@ -66,6 +66,23 @@ final class GenericReaderTests: XCTestCase {
         XCTAssertTrue(GenericReader.items(from: GenericPage(parts: [.init(lines: Array(lines.prefix(12)))])).isEmpty)
     }
 
+    func testLabeledCards() {
+        // Cards with class names "artist" and "album", between the reviews (HHV Mag)
+        let page = GenericPage(parts: [
+            .init(lines: ["Die 50 besten Alben des Jahres"]),
+            .init(title: "Inferno", artist: "Boards Of Canada", kind: "album"),
+            .init(lines: ["Warp • 2026 • ab 49.99€", "Mit Inferno öffnen Boards of Canada erneut die Tore."]),
+            .init(title: "Somewhere Good", artist: "Tara Clerkin Trio", kind: "album"),
+            .init(title: "Asking", artist: "Chalk", kind: "track"),
+            .init(title: " ", artist: "Nobody", kind: "album")
+        ])
+        XCTAssertEqual(GenericReader.items(from: page), [
+            .candidates([Candidate(item: .album(AlbumRef(artists: ["Boards Of Canada"], title: "Inferno")))]),
+            .candidates([Candidate(item: .album(AlbumRef(artists: ["Tara Clerkin Trio"], title: "Somewhere Good")))]),
+            .candidates([Candidate(item: .track([TracklistParser.track(artist: "Chalk", title: "Asking")]))])
+        ])
+    }
+
     func testProseIsNoList() {
         let page = GenericPage(parts: [.init(lines: [
             "The album – his fourth – came out in May.",

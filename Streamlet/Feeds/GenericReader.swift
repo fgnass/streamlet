@@ -68,12 +68,14 @@ public enum GenericReader {
             case quoted(TrackRef, fallback: (line: TracklistParser.Line, isMarked: Bool)?)
             case other
             case embed(Embed, title: String?)
+            case card(Candidate)
         }
-        // The page as one stream: lines and players in reading order.
-        enum Piece { case line(String), link(Embed, String?) }
+        // The page as one stream: lines, players and cards in reading order.
+        enum Piece { case line(String), link(Embed, String?), card(Candidate) }
         var pieces: [Piece] = []
         var embeds = Set<Embed>()
         for part in page.parts.prefix(5000) {
+            if let card = card(part) { pieces.append(.card(card)) }
             for raw in part.lines ?? [] {
                 let line = Normalizer.clean(footnote.replacing(in: raw, with: ""))
                 if !line.isEmpty { pieces.append(.line(line)) }
@@ -87,8 +89,14 @@ public enum GenericReader {
         var index = 0
         while index < pieces.count {
             defer { index += 1 }
-            guard case .line(let line) = pieces[index] else {
-                if case .link(let embed, let title) = pieces[index] { tokens.append(.embed(embed, title: title)) }
+            let line: String
+            switch pieces[index] {
+            case .line(let text): line = text
+            case .link(let embed, let title):
+                tokens.append(.embed(embed, title: title))
+                continue
+            case .card(let candidate):
+                tokens.append(.card(candidate))
                 continue
             }
             if let track = quotedTrack(line) {
@@ -141,6 +149,9 @@ public enum GenericReader {
             case .embed(let embed, let title):
                 flush()
                 built.append(.item(.embed(embed, title: title)))
+            case .card(let candidate):
+                flush()
+                built.append(.item(.candidates([candidate])))
             }
         }
         flush()
@@ -157,6 +168,19 @@ public enum GenericReader {
                 return .candidates(lines.map { Candidate(item: .track(TracklistParser.readings(of: $0, order: loneOrder)), offset: $0.offset) })
             }
         }
+    }
+
+    /// A card with an artist and a title in elements of their own
+    static func card(_ part: GenericPage.Part) -> Candidate? {
+        guard let rawArtist = part.artist, let rawTitle = part.title else { return nil }
+        let artist = Normalizer.clean(rawArtist), title = Normalizer.clean(rawTitle)
+        guard !artist.isEmpty, !title.isEmpty, artist.count <= 150, title.count <= 150 else { return nil }
+        if part.kind == "album" {
+            let artists = Normalizer.splitArtists(artist)
+            guard !artists.isEmpty else { return nil }
+            return Candidate(item: .album(AlbumRef(artists: artists, title: title)))
+        }
+        return Candidate(item: .track([TracklistParser.track(artist: artist, title: title)]))
     }
 
     private static let year = Pattern(#"\s*\((?:19|20)\d{2}\)$"#)

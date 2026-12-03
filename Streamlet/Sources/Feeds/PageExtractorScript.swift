@@ -167,11 +167,52 @@ enum PageExtractorScript {
                 const named = cells.filter(function(c) { return !/^[\d\s:.,#%+-]*$/.test(c); });
                 return named.length >= 2 ? number + named[0] + ' - ' + named[1] : named.join(' ');
             }
+            // Cards that name their parts in class names: "artist" and "album" or "title".
+            const artistClass = /artist/i, titleClass = /album|release|record|title|track|song/i;
+            function hasClass(el, re) {
+                return String(el.getAttribute('class') || '').split(/\s+/).some(function(c) { return c && re.test(c); });
+            }
+            function shortLine(el) {
+                const t = text(el);
+                return t && t.length <= 150 && t.indexOf('\n') < 0 ? t : '';
+            }
+            const labeled = new Map(), partners = new Set();
+            roots.forEach(function(root) {
+                Array.from(root.querySelectorAll('[class*="artist" i]')).slice(0, 2000).forEach(function(el) {
+                    if (labeled.size >= 500 || !hasClass(el, artistClass) || el.querySelector('[class*="artist" i]')) return;
+                    const artist = shortLine(el);
+                    if (!artist) return;
+                    // The smallest box around the artist with one artist in it is the card.
+                    let scope = el.parentElement;
+                    for (let i = 0; i < 3 && scope; i++, scope = scope.parentElement) {
+                        const named = Array.from(scope.querySelectorAll('[class]'));
+                        if (named.filter(function(x) { return hasClass(x, artistClass) && !x.contains(el); }).length) return;
+                        const partner = named.find(function(x) {
+                            return !x.contains(el) && !el.contains(x) && !hasClass(x, artistClass) && hasClass(x, titleClass) &&
+                                !partners.has(x) && shortLine(x);
+                        });
+                        if (partner) {
+                            const kind = hasClass(partner, /album|release|record/i) ? 'album' : 'track';
+                            labeled.set(el, { artist: artist, title: shortLine(partner), kind: kind });
+                            partners.add(partner);
+                            return;
+                        }
+                    }
+                });
+            });
+            // One card alone can be anything.
+            if (labeled.size < 2) { labeled.clear(); partners.clear(); }
+            const labeledElements = Array.from(labeled.keys()).concat(Array.from(partners));
+            function holdsCard(el) {
+                return labeledElements.length > 0 && labeledElements.some(function(x) { return x !== el && el.contains(x); });
+            }
             function walk(el, depth) {
                 if (depth > 60 || budget <= 0 || skip.test(el.tagName) || hidden(el)) return;
+                if (labeled.has(el)) { parts.push(labeled.get(el)); return; }
+                if (partners.has(el)) return;
                 if (el.tagName === 'IFRAME') { linksIn(el); return; }
                 if (el.tagName === 'TR') { addLines(rowText(el)); linksIn(el); return; }
-                const hasBlocks = Array.from(el.children).some(function(c) { return blocks.test(c.tagName); });
+                const hasBlocks = Array.from(el.children).some(function(c) { return blocks.test(c.tagName) || holdsCard(c) || labeled.has(c) || partners.has(c); });
                 if (!hasBlocks) {
                     addLines(el.innerText);
                     linksIn(el);
@@ -188,7 +229,9 @@ enum PageExtractorScript {
                     if (node.nodeType === Node.TEXT_NODE) { inline += node.textContent; return; }
                     if (node.nodeType !== Node.ELEMENT_NODE) return;
                     if (node.tagName === 'BR') { inline += '\n'; return; }
-                    if (blocks.test(node.tagName)) { flush(); walk(node, depth + 1); return; }
+                    if (blocks.test(node.tagName) || labeled.has(node) || partners.has(node) || holdsCard(node)) {
+                        flush(); walk(node, depth + 1); return;
+                    }
                     if (skip.test(node.tagName) || hidden(node)) return;
                     inline += node.innerText || '';
                     inlineLinks.push(node);
