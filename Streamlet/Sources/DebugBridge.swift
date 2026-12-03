@@ -162,6 +162,7 @@ final class DebugBridge {
         case ("POST", "/import"): return await importTracks(String(decoding: request.body, as: UTF8.self), send: request.query["send"] == "1")
         case ("GET", "/feeds"): return feeds()
         case ("POST", "/service"): return openService(String(decoding: request.body, as: UTF8.self))
+        case ("GET", "/logins"): return .json(await ServiceLogin.signedIn().map(\.rawValue).sorted())
         case ("POST", "/chooser"): return showChooser()
         case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/send"): return sendEntries(String(decoding: request.body, as: UTF8.self))
