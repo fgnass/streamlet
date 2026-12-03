@@ -66,6 +66,16 @@ struct ServiceWebView: NSViewRepresentable {
             pageLoadEnded(webView)
         }
 
+        /// The page does not bounce at its edges: a web player in an app window should feel
+        /// like an app. This covers the page and the scroll areas in it.
+        static let noOverscrollScript = """
+        (function() {
+          var style = document.createElement('style');
+          style.textContent = 'html, body, * { overscroll-behavior: none !important; }';
+          (document.head || document.documentElement).appendChild(style);
+        })();
+        """
+
         static let noPasskeysScript = """
         (function() {
             if (location.hostname !== 'accounts.google.com') return;
@@ -149,6 +159,8 @@ struct ServiceWebView: NSViewRepresentable {
             // Streamlet cannot use passkeys: the app does not have the entitlement for
             // WebAuthn. Google then fails with "Make sure Bluetooth is on". Without the API,
             // Google offers the password sign-in at once.
+            let noOverscroll = WKUserScript(source: Self.noOverscrollScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+            configuration.userContentController.addUserScript(noOverscroll)
             let noPasskeys = WKUserScript(source: Self.noPasskeysScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
             configuration.userContentController.addUserScript(noPasskeys)
             // Inject into all frames so we catch players living in iframes (e.g., Deezer)
