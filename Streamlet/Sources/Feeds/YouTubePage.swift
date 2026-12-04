@@ -4,6 +4,20 @@ import WebKit
 
 /// youtube.com in the open page: the search of YouTube Music, and the queue of youtube.com.
 enum YouTubePage {
+    /// Opens the list of the queue: on a video page beside the video, else in the miniplayer.
+    static let showQueueScript = #"""
+    const panel = document.querySelector('ytd-watch-flexy ytd-playlist-panel-renderer#playlist');
+    if (location.pathname === '/watch' && panel) {
+        if (panel.hasAttribute('collapsed')) {
+            const header = panel.querySelector('#header-contents, #header');
+            if (header) header.click();
+        }
+    } else {
+        const button = document.querySelector('ytd-miniplayer ytd-miniplayer-info-bar button[aria-expanded]');
+        if (button && button.getAttribute('aria-expanded') !== 'true') button.click();
+    }
+    """#
+
     /// Adds videos at the end of the queue, like "Add to queue" in the menus of youtube.com.
     /// On a video page, the queue starts with the open video. On other pages, the first
     /// video plays in the miniplayer. The queue is in the page only.

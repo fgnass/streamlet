@@ -32,13 +32,12 @@ enum ServiceLogin {
 }
 
 extension ServiceID {
-    /// The icon that the service chooser loaded for this service, 16 points for menus
+    /// The icon that the service chooser loaded for this service, 16 points for menus.
+    /// A service that the chooser does not show (youtube.com) gets its icon from
+    /// `loadMissingIcons()`.
     @MainActor var menuIcon: NSImage? {
         if let icon = Self.menuIcons[self] { return icon }
-        guard let key = KnownService.all.first(where: { $0.name == name })?.url,
-              let cache = UserDefaults.standard.data(forKey: "CachedServiceFavicons"),
-              let icons = try? JSONDecoder().decode([String: Data].self, from: cache),
-              let data = icons[key], let image = NSImage(data: data) else { return nil }
+        guard let data = ServiceSuggestionsManager.cachedFavicons()[iconKey], let image = NSImage(data: data) else { return nil }
         let icon = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             image.draw(in: rect)
             return true
@@ -48,6 +47,25 @@ extension ServiceID {
     }
 
     @MainActor private static var menuIcons: [ServiceID: NSImage] = [:]
+
+    /// The key of the icon in the cache of the service chooser
+    private var iconKey: String {
+        KnownService.all.first(where: { $0.name == name })?.url ?? homeURL
+    }
+
+    /// Loads the icons that are not in the cache yet. Returns true when one arrived.
+    @MainActor static func loadMissingIcons() async -> Bool {
+        let missing = allCases.filter { $0.menuIcon == nil }
+        var loaded = false
+        for service in missing {
+            guard let url = URL(string: service.homeURL),
+                  let data = await ServiceSuggestionsManager.fetchFavicon(url: url, name: service.name),
+                  NSImage(data: data) != nil else { continue }
+            ServiceSuggestionsManager.cacheFavicon(data, for: service.iconKey)
+            loaded = true
+        }
+        return loaded
+    }
 
     /// The page that opens the web player
     var homeURL: String {

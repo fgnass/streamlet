@@ -93,7 +93,32 @@ final class FeedStore: ObservableObject {
 
     /// Looks again which services the user is signed in to.
     func refreshSignIns() {
-        Task { signedIn = await ServiceLogin.signedIn() }
+        Task {
+            signedIn = await ServiceLogin.signedIn()
+            // The menus show the services with their icons.
+            if await ServiceID.loadMissingIcons() { objectWillChange.send() }
+        }
+    }
+
+    /// True when Streamlet knows the "Streamlet" playlist of the open service
+    var canShowPlaylist: Bool { service.map(ServicePlaylist.isKnown) ?? false }
+
+    /// Shows the player with the queue of the open service.
+    func showQueue() {
+        guard let service else { return }
+        showPlayer?()
+        Task {
+            do { try await ServiceQueue.show(service: service, in: serviceWebView?()) } catch { sendError = error.localizedDescription }
+        }
+    }
+
+    /// Shows the player with the "Streamlet" playlist of the open service.
+    func showPlaylist() {
+        guard let service else { return }
+        showPlayer?()
+        Task {
+            do { try await ServicePlaylist.show(service: service, in: serviceWebView?()) } catch { sendError = error.localizedDescription }
+        }
     }
 
     /// The entry is in the queue or the playlist of the open service.

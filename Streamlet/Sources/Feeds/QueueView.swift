@@ -381,6 +381,14 @@ private struct ServiceMenu: View {
                     }
                 }
             }
+            if let service = store.service {
+                Divider()
+                Button("Show Queue in \(service.name)") { store.showQueue() }
+                if store.canAddToPlaylist {
+                    Button("Show Playlist “\(ServicePlaylist.title)” in \(service.name)") { store.showPlaylist() }
+                        .disabled(!store.canShowPlaylist)
+                }
+            }
         } label: {
             Label {
                 Text(store.service?.name ?? "Choose a Service")

@@ -23,7 +23,7 @@ struct ServiceSuggestion: Identifiable, Hashable {
 @MainActor
 class ServiceSuggestionsManager: ObservableObject {
     @Published var suggestions: [ServiceSuggestion] = []
-    private let cacheKey = "CachedServiceFavicons"
+    nonisolated private static let cacheKey = "CachedServiceFavicons"
     private var imageCache: [String: NSImage] = [:]
 
     // Popular streaming services
@@ -104,14 +104,22 @@ class ServiceSuggestionsManager: ObservableObject {
     }
 
     private func loadCache() -> [String: Data] {
+        Self.cachedFavicons()
+    }
+
+    private func cacheFaviconData(url: String, data: Data) {
+        Self.cacheFavicon(data, for: url)
+    }
+
+    /// The icons from earlier runs, by service URL
+    nonisolated static func cachedFavicons() -> [String: Data] {
         guard let data = UserDefaults.standard.data(forKey: cacheKey) else { return [:] }
         return (try? JSONDecoder().decode([String: Data].self, from: data)) ?? [:]
     }
 
-    private func cacheFaviconData(url: String, data: Data) {
-        var cachedFavicons = loadCache()
+    nonisolated static func cacheFavicon(_ data: Data, for url: String) {
+        var cachedFavicons = cachedFavicons()
         cachedFavicons[url] = data
-
         if let encodedData = try? JSONEncoder().encode(cachedFavicons) {
             UserDefaults.standard.set(encodedData, forKey: cacheKey)
         }

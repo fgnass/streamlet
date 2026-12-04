@@ -42,6 +42,25 @@ enum ServicePlaylist {
         return Set((result["addedIDs"] as? [String] ?? []).filter(ids.contains))
     }
 
+    /// True when Streamlet knows the playlist from an earlier add
+    static func isKnown(for service: ServiceID) -> Bool {
+        supports(service) && savedID(for: service) != nil
+    }
+
+    /// Opens the playlist in the web player, without a reload: the playback goes on.
+    static func show(service: ServiceID, in webView: WKWebView?) async throws {
+        guard let id = savedID(for: service), id.allSatisfy(\.isNumber) else { return }
+        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
+            throw ServiceQueue.QueueError.noPage
+        }
+        // Deezer's paths start with the language, for example /en/.
+        _ = try await webView.callAsyncJavaScript(#"""
+            const language = (location.pathname.match(/^\/[a-z]{2}(?=\/)/) || [''])[0];
+            history.pushState({}, '', language + '/playlist/' + id);
+            window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+            """#, arguments: ["id": id], in: nil, contentWorld: .page)
+    }
+
     /// Deezer's own gateway, as its web player uses it: the user's playlists, a new
     /// playlist, its songs, and new songs at its end.
     private static let deezerScript = #"""

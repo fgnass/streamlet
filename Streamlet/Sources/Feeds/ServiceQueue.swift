@@ -68,6 +68,47 @@ enum ServiceQueue {
         return Set((result["addedIDs"] as? [String] ?? []).filter(ids.contains))
     }
 
+    /// Opens the queue in the service's own player. The page must be on screen: a hidden
+    /// page does not run its animations.
+    static func show(service: ServiceID, in webView: WKWebView?) async throws {
+        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
+            throw QueueError.noPage
+        }
+        let script: String
+        switch service {
+        case .deezer: script = deezerShowScript
+        case .spotify: script = spotifyShowScript
+        case .youtubeMusic: script = YouTubeMusicPage.showQueueScript
+        case .youtube: script = YouTubePage.showQueueScript
+        }
+        _ = try await webView.callAsyncJavaScript(waitUntilVisible + script, arguments: [:], in: nil, contentWorld: .page)
+    }
+
+    private static let waitUntilVisible = """
+    for (let i = 0; i < 30 && document.hidden; i++) await new Promise(function(r) { setTimeout(r, 100); });
+    await new Promise(function(r) { setTimeout(r, 150); });
+
+    """
+
+    /// The button toggles the panel. The panel is open when it is in the window.
+    private static let deezerShowScript = #"""
+    const button = document.querySelector('[data-testid="queue_list_button"]');
+    const panel = document.querySelector('.player-queuelist');
+    const open = panel && panel.getBoundingClientRect().top < window.innerHeight / 2;
+    if (button && !open) button.click();
+    """#
+
+    /// The queue button shows the queue in the side bar. Without it, the queue page opens.
+    private static let spotifyShowScript = #"""
+    const button = document.querySelector('[data-testid="control-button-queue"]');
+    if (button) {
+        if (button.getAttribute('aria-pressed') !== 'true' && button.getAttribute('data-active') !== 'true') button.click();
+    } else if (location.pathname !== '/queue') {
+        history.pushState(null, '', '/queue');
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    }
+    """#
+
     /// Deezer's web player has its queue in `window.dzPlayer`. `enqueueTracks` does the
     /// same as "Add to queue" in Deezer's menus. It needs the full track data, which the
     /// page's own gateway gives for the track ids.

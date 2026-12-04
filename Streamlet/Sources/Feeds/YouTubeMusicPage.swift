@@ -4,6 +4,21 @@ import WebKit
 
 /// YouTube Music's web player in the open page: its API requests and its queue.
 enum YouTubeMusicPage {
+    /// Opens the player page, with "Up next" on its side. Without a track there is no page.
+    static let showQueueScript = #"""
+    const layout = document.querySelector('ytmusic-app-layout');
+    const state = layout && layout.getAttribute('player-ui-state');
+    if (!state || state === 'INACTIVE') return;
+    if (state !== 'PLAYER_PAGE_OPEN') {
+        const toggle = document.querySelector('ytmusic-player-bar .toggle-player-page-button');
+        if (!toggle) return;
+        toggle.click();
+        await new Promise(function(r) { setTimeout(r, 600); });
+    }
+    const tab = document.querySelector('ytmusic-player-page tp-yt-paper-tab');
+    if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+    """#
+
     /// Adds videos at the end of the queue, like "Add to queue" in the player's menus. The
     /// player keeps its queue in the page only. With an empty queue, the first video starts
     /// to play, as with the player's own menu.
