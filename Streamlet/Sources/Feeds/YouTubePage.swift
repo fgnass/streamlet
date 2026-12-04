@@ -22,9 +22,7 @@ enum YouTubePage {
         const now = queued();
         return ids.map(function(id) { return now.filter(function(v) { return v === id; }).length; });
     };
-    const added = function(before, after) {
-        return after.reduce(function(sum, n, i) { return sum + (n > before[i] ? 1 : 0); }, 0);
-    };
+    const addedIDs = function(before, after) { return ids.filter(function(id, i) { return after[i] > before[i]; }); };
     const before = counts();
     // The command of youtube.com's own "Add to queue" button, for all videos at once.
     app.handleCommandWithCommandHandler({ signalServiceEndpoint: { signal: 'CLIENT_SIGNAL', actions: [{ addToPlaylistCommand: {
@@ -39,13 +37,13 @@ enum YouTubePage {
         }
     } }] } }, app);
     let after = before;
-    for (let i = 0; i < 50 && added(before, after) < ids.length; i++) {
+    for (let i = 0; i < 50 && addedIDs(before, after).length < ids.length; i++) {
         await new Promise(function(resolve) { setTimeout(resolve, 100); });
         after = counts();
     }
-    const count = added(before, after);
-    if (count === 0) return { error: 'YouTube did not take the videos.' };
-    return { added: count };
+    const added = addedIDs(before, after);
+    if (!added.length) return { error: 'YouTube did not take the videos.' };
+    return { addedIDs: added };
     """#
 
     /// Sends InnerTube requests to YouTube Music from the open youtube.com page. Both use

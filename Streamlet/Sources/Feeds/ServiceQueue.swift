@@ -40,8 +40,8 @@ enum ServiceQueue {
     }
 
     /// Adds the tracks after the current track and the tracks added before.
-    /// Returns the number of tracks that the service took.
-    static func add(_ trackIDs: [String], service: ServiceID, in webView: WKWebView?) async throws -> Int {
+    /// Returns the ids of the tracks that the service took.
+    static func add(_ trackIDs: [String], service: ServiceID, in webView: WKWebView?) async throws -> Set<String> {
         guard supports(service) else { throw QueueError.unsupported(service) }
         guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
             throw QueueError.noPage
@@ -60,11 +60,12 @@ enum ServiceQueue {
             ids = trackIDs.filter { $0.count == 11 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } }
             script = service == .youtube ? YouTubePage.queueScript : YouTubeMusicPage.queueScript
         }
-        guard !ids.isEmpty else { return 0 }
+        guard !ids.isEmpty else { return [] }
         let value = try await webView.callAsyncJavaScript(script, arguments: ["ids": ids], in: nil, contentWorld: .page)
         guard let result = value as? [String: Any] else { throw QueueError.page("\(service.name) did not answer.") }
         if let message = PlayerState.validText(result["error"]) { throw QueueError.page(message) }
-        return (result["added"] as? NSNumber)?.intValue ?? 0
+        // Only ids that Streamlet asked for count.
+        return Set((result["addedIDs"] as? [String] ?? []).filter(ids.contains))
     }
 
     /// Deezer's web player has its queue in `window.dzPlayer`. `enqueueTracks` does the
@@ -91,18 +92,25 @@ enum ServiceQueue {
             const answer = await gateway('song.getListData', { sng_ids: ids.slice(i, i + 100) }, user.checkForm);
             tracks = tracks.concat((answer.results && answer.results.data) || []);
         }
-        if (!tracks.length) return { added: 0 };
-        const before = (player.getTrackList() || []).length;
+        if (!tracks.length) return { addedIDs: [] };
+        // How often each id is in the queue: the ids whose count grows went in.
+        const counts = function() {
+            const list = (player.getTrackList() || []).map(function(t) { return String(t && t.SNG_ID); });
+            return ids.map(function(id) { return list.filter(function(v) { return v === id; }).length; });
+        };
+        const addedIDs = function(before, after) { return ids.filter(function(id, i) { return after[i] > before[i]; }); };
+        const before = counts();
         player.enqueueTracks(tracks, { TYPE: 'track_page', ID: String(tracks[0].SNG_ID), CONTEXT_ID: '' });
         let after = before;
-        for (let i = 0; i < 20 && after <= before; i++) {
+        for (let i = 0; i < 20 && addedIDs(before, after).length < tracks.length; i++) {
             await new Promise(function(resolve) { setTimeout(resolve, 100); });
-            after = (player.getTrackList() || []).length;
+            after = counts();
         }
-        if (after <= before) {
+        const added = addedIDs(before, after);
+        if (!added.length) {
             return { error: 'Deezer did not take the tracks. Play something in Deezer, then try again.' };
         }
-        return { added: after - before };
+        return { addedIDs: added };
     } catch (e) {
         return { error: String(e && e.message || e) };
     }

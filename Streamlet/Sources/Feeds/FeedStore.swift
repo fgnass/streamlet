@@ -115,6 +115,7 @@ final class FeedStore: ObservableObject {
     func add(_ candidates: [Candidate], from origin: Origin, to destination: Destination? = nil) -> [QueueEntry] {
         let known = Set(entries.map(\.item))
         let target = destination == nil ? nil : service
+        if target != nil { sendError = nil }
         // The queue is in the player: the user sees it grow. A playlist changes in the account.
         if target != nil, destination == .queue { showPlayer?() }
         let destination = destination ?? .queue
@@ -127,6 +128,13 @@ final class FeedStore: ObservableObject {
                               sendTo: target, destination: destination)
         }
         entries += new
+        // A page can know the track in a service, for example from an embedded player.
+        let links = Dictionary(candidates.map { ($0.item, $0.knownLinks) }, uniquingKeysWith: { $0 + $1 })
+        for index in entries.indices {
+            for link in links[entries[index].item] ?? [] where !entries[index].knownLinks.contains(where: { $0.service == link.service }) {
+                entries[index].knownLinks.append(link)
+            }
+        }
         // Items that were known already go there too.
         if let target {
             let items = Set(candidates.map(\.item))
@@ -180,20 +188,32 @@ final class FeedStore: ObservableObject {
         // One destination at a time, in list order.
         let destination = entries[first].destination
         let sending = ready.map { entries[$0] }.prefix { $0.destination == destination }.map { $0 }
-        let ids = sending.flatMap { entry in result(of: entry, service: service).map { ServiceQueue.trackIDs(for: $0, service: service, albums: albumSelection) } ?? [] }
+        // The track ids of each entry: an album has several.
+        var trackIDs: [UUID: [String]] = [:]
+        for entry in sending {
+            trackIDs[entry.id] = result(of: entry, service: service).map {
+                ServiceQueue.trackIDs(for: $0, service: service, albums: albumSelection)
+            } ?? []
+        }
+        let ids = sending.flatMap { trackIDs[$0.id] ?? [] }
         sendTask = Task { [weak self] in
             guard let self else { return }
             do {
+                var added = Set<String>()
                 if !ids.isEmpty {
                     switch destination {
-                    case .queue: _ = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
-                    case .playlist: try await ServicePlaylist.add(ids, service: service, in: self.serviceWebView?())
+                    case .queue: added = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
+                    case .playlist: added = try await ServicePlaylist.add(ids, service: service, in: self.serviceWebView?())
                     }
                 }
-                self.finishSending(sending, to: service, destination: destination, sent: true)
+                let missed = self.finishSending(sending, trackIDs: trackIDs, added: added, to: service, destination: destination)
+                if missed > 0 {
+                    let place = destination == .queue ? "the \(service.name) queue" : "the “\(ServicePlaylist.title)” playlist"
+                    self.sendError = "\(missed) of the tracks did not go to \(place). Try again."
+                }
             } catch {
                 self.sendError = error.localizedDescription
-                self.finishSending(sending, to: service, destination: destination, sent: false)
+                self.finishSending(sending, trackIDs: trackIDs, added: [], to: service, destination: destination)
             }
             self.sendTask = nil
             // More entries can be ready now.
@@ -201,27 +221,45 @@ final class FeedStore: ObservableObject {
         }
     }
 
-    /// Found entries are sent. Entries that were not found, or that failed, stay in the list.
-    private func finishSending(_ sending: [QueueEntry], to service: ServiceID, destination: Destination, sent: Bool) {
-        let found = Set(sending.filter { state(of: $0).isFound }.map(\.id))
+    /// An entry is sent when the service took all its tracks. The others can go again.
+    /// Returns the number of found entries that the service did not take completely.
+    @discardableResult
+    private func finishSending(_ sending: [QueueEntry], trackIDs: [UUID: [String]], added: Set<String>,
+                               to service: ServiceID, destination: Destination) -> Int {
         let ids = Set(sending.map(\.id))
+        var missed = 0
         for index in entries.indices where ids.contains(entries[index].id) {
-            entries[index].sendTo = nil
-            guard sent, found.contains(entries[index].id) else { continue }
+            // The user can choose the other destination while the request runs: then the
+            // entry waits for that one.
+            if entries[index].sendTo == service && entries[index].destination == destination {
+                entries[index].sendTo = nil
+            }
+            let tracks = trackIDs[entries[index].id] ?? []
+            guard !tracks.isEmpty else { continue }
+            guard tracks.allSatisfy(added.contains) else {
+                missed += 1
+                continue
+            }
             switch destination {
             case .queue: entries[index].sentTo.insert(service)
             case .playlist: entries[index].inPlaylist.insert(service)
             }
         }
         saveQueue()
+        return missed
     }
 
     // MARK: Resolving
 
-    private func result(of entry: QueueEntry, service: ServiceID) -> ResolverCache.Result? {
+    /// The link that the page gave for the service. It counts before a search result.
+    private func knownLink(in links: [ServiceLink], for service: ServiceID) -> ServiceLink? {
         // A video of YouTube Music plays also on youtube.com.
         let linkService = service == .youtube ? .youtubeMusic : service
-        if let link = entry.knownLinks.first(where: { $0.service == linkService }) {
+        return links.first { $0.service == linkService }
+    }
+
+    private func result(of entry: QueueEntry, service: ServiceID) -> ResolverCache.Result? {
+        if let link = knownLink(in: entry.knownLinks, for: service) {
             return .track(SearchHit(artists: [], title: "", url: link.url))
         }
         return cache.result(for: entry.item, service: service)
@@ -243,14 +281,18 @@ final class FeedStore: ObservableObject {
 
     /// True when the open service does not have the item. The import window hides such
     /// items: they cannot go to the queue, and often they are not music at all.
-    func isNotFound(_ item: QueueItem) -> Bool {
-        guard let service else { return false }
-        return cache.result(for: item, service: service) == .notFound
+    /// A link from the page counts, as when the tracks are sent.
+    func isNotFound(_ candidate: Candidate) -> Bool {
+        guard let service, knownLink(in: candidate.knownLinks, for: service) == nil else { return false }
+        if let entry = entries.first(where: { $0.item == candidate.item }), knownLink(in: entry.knownLinks, for: service) != nil {
+            return false
+        }
+        return cache.result(for: candidate.item, service: service) == .notFound
     }
 
     /// The candidates without those that the open service does not have
     func available(_ candidates: [Candidate]) -> [Candidate] {
-        candidates.filter { !isNotFound($0.item) }
+        candidates.filter { !isNotFound($0) }
     }
 
     func state(of entry: QueueEntry) -> ResolveState {
@@ -361,11 +403,4 @@ final class FeedStore: ObservableObject {
 
     private func saveQueue() { save(entries, to: "queue.json") }
     private func saveCache() { save(cache, to: "resolver-cache.json") }
-}
-
-extension FeedStore.ResolveState {
-    var isFound: Bool {
-        if case .found = self { return true }
-        return false
-    }
 }

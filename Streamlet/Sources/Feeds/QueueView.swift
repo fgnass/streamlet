@@ -125,6 +125,9 @@ struct QueueView: View {
                                 .id(id)
                         }
                     }
+                    if let error = store.sendError {
+                        SendErrorBar(message: error) { store.sendError = nil }
+                    }
                 }
                 .ignoresSafeArea(.container, edges: .top)
             }
@@ -193,6 +196,30 @@ struct QueueView: View {
         }
     }
 
+}
+
+/// What went wrong when the tracks went to the service, and how to try again
+private struct SendErrorBar: View {
+    let message: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(Look.danger)
+            Text(message)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button(action: close) { Image(systemName: "xmark") }
+                .buttonStyle(.borderless)
+                .foregroundColor(Look.muted)
+                .help("Hide this message")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
+        .background(Look.danger.opacity(0.14))
+    }
 }
 
 // MARK: - Preview
@@ -799,10 +826,18 @@ private struct SourceItemsView: View {
     /// nil for the new tracks of all sources
     let sourceID: UUID?
     @Binding var pane: QueuePane
-    @State private var selection = Set<String>()
+    @State private var selection = Set<RowID>()
+
+    /// A track of a source, also when a new reading moves it on the page
+    private struct RowID: Hashable {
+        let source: UUID
+        let item: QueueItem
+        /// For an item that is on the page more than once
+        let occurrence: Int
+    }
 
     private struct Row: Identifiable {
-        let id: String
+        let id: RowID
         let source: Source
         let candidate: Candidate
     }
@@ -813,10 +848,16 @@ private struct SourceItemsView: View {
     }
 
     private func rows(of source: Source) -> [Row] {
-        // The id keeps the place on the page: a selection stays right when items are hidden.
+        // The id is the track itself: a selection stays right when a new reading of the page
+        // adds tracks or when tracks are hidden.
         let items = sourceID == nil ? source.newItems : source.items
-        return items.enumerated().filter { !store.isNotFound($0.element.item) }
-            .map { Row(id: "\(source.id)-\($0.offset)", source: source, candidate: $0.element) }
+        var seen: [QueueItem: Int] = [:]
+        return items.compactMap { candidate in
+            let occurrence = seen[candidate.item, default: 0]
+            seen[candidate.item] = occurrence + 1
+            guard !store.isNotFound(candidate) else { return nil }
+            return Row(id: RowID(source: source.id, item: candidate.item, occurrence: occurrence), source: source, candidate: candidate)
+        }
     }
 
     private var allRows: [Row] { shownSources.flatMap(rows) }
@@ -851,7 +892,7 @@ private struct SourceItemsView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .contextMenu(forSelectionType: String.self) { ids in
+                .contextMenu(forSelectionType: RowID.self) { ids in
                     Button("Enqueue") { add(ids, to: .queue) }
                         .disabled(!store.canSend)
                     if store.canAddToPlaylist {
@@ -865,7 +906,11 @@ private struct SourceItemsView: View {
             footer
         }
         .onAppear { showItems() }
-        .onChange(of: allRows.map(\.candidate.item)) { _ in showItems() }
+        .onChange(of: allRows.map(\.candidate.item)) { _ in
+            showItems()
+            // Tracks that are gone from the page are not selected any more.
+            selection.formIntersection(allRows.map(\.id))
+        }
         .onDisappear(perform: markSeen)
     }
 
@@ -960,7 +1005,7 @@ private struct SourceItemsView: View {
     }
 
     /// The selected tracks; without a selection the new ones; without new ones all of them.
-    private var targetIDs: Set<String> {
+    private var targetIDs: Set<RowID> {
         if !selection.isEmpty { return selection }
         let rows = allRows
         let new = rows.filter { $0.source.isNew($0.candidate.item) }
@@ -998,7 +1043,7 @@ private struct SourceItemsView: View {
     }
 
     /// Adds tracks to the queue or the playlist in page order, each source with its own origin.
-    private func add(_ ids: Set<String>, to destination: Destination) {
+    private func add(_ ids: Set<RowID>, to destination: Destination) {
         for source in shownSources {
             let chosen = rows(of: source).filter { ids.contains($0.id) }.map(\.candidate)
             guard !chosen.isEmpty else { continue }

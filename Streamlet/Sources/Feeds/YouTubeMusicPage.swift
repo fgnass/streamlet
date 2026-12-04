@@ -23,9 +23,7 @@ enum YouTubeMusicPage {
         const now = queued();
         return ids.map(function(id) { return now.filter(function(v) { return v === id; }).length; });
     };
-    const added = function(before, after) {
-        return after.reduce(function(sum, n, i) { return sum + (n > before[i] ? 1 : 0); }, 0);
-    };
+    const addedIDs = function(before, after) { return ids.filter(function(id, i) { return after[i] > before[i]; }); };
     // The menu items of the player do the work. One that nobody sees does it the same way.
     const item = document.createElement('ytmusic-menu-service-item-renderer');
     item.hidden = true;
@@ -42,13 +40,13 @@ enum YouTubeMusicPage {
         } });
         if (result && typeof result.then === 'function') await result;
         let after = before;
-        for (let i = 0; i < 50 && added(before, after) < ids.length; i++) {
+        for (let i = 0; i < 50 && addedIDs(before, after).length < ids.length; i++) {
             await new Promise(function(resolve) { setTimeout(resolve, 100); });
             after = counts();
         }
-        const count = added(before, after);
-        if (count === 0) return { error: 'YouTube Music did not take the tracks.' };
-        return { added: count };
+        const added = addedIDs(before, after);
+        if (!added.length) return { error: 'YouTube Music did not take the tracks.' };
+        return { addedIDs: added };
     } finally {
         item.remove();
     }

@@ -126,8 +126,8 @@ enum SpotifyPage {
                     });
                     return uris.map(function(uri) { return queued.filter(function(t) { return t.uri === uri; }).length; });
                 };
-                const added = function(before, after) {
-                    return after.reduce(function(sum, n, i) { return sum + (n > before[i] ? 1 : 0); }, 0);
+                const addedIDs = function(before, after) {
+                    return uris.filter(function(uri, i) { return after[i] > before[i]; });
                 };
                 const before = await counts();
                 // The state shows at most 100 next tracks. In a longer queue the new tracks
@@ -138,25 +138,25 @@ enum SpotifyPage {
                 }).length;
                 if (!manager || queuedBefore + uris.length >= 100) {
                     await api.addToQueue(uris.map(function(uri) { return { uri: uri }; }));
-                    return { added: uris.length };
+                    return { addedIDs: uris };
                 }
-                let count = 0;
-                for (let attempt = 0; attempt < 2 && count < uris.length; attempt++) {
+                let added = [];
+                for (let attempt = 0; attempt < 2 && added.length < uris.length; attempt++) {
                     // Only the tracks that did not arrive go again.
                     const now = await counts();
                     const missing = uris.filter(function(uri, i) { return now[i] <= before[i]; });
                     await api.addToQueue(missing.map(function(uri) { return { uri: uri }; }));
                     let after = now;
-                    for (let i = 0; i < 30 && added(before, after) < uris.length; i++) {
+                    for (let i = 0; i < 30 && addedIDs(before, after).length < uris.length; i++) {
                         await wait(100);
                         after = await counts();
                     }
                     // The player shows new tracks at once. Spotify's answer can take them away again.
                     await wait(1500);
-                    count = added(before, await counts());
+                    added = addedIDs(before, await counts());
                 }
-                if (count === 0) return { error: 'Spotify did not take the tracks.' };
-                return { added: count };
+                if (!added.length) return { error: 'Spotify did not take the tracks.' };
+                return { addedIDs: added };
             }
         };
     })();

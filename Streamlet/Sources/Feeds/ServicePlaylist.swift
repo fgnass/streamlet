@@ -13,8 +13,8 @@ enum ServicePlaylist {
         service == .deezer
     }
 
-    /// The playlist that Streamlet used last time. When the user deletes or renames it,
-    /// Streamlet looks for one with the title, and else makes a new one.
+    /// The playlist that Streamlet used last time. When the user deletes or renames it, or
+    /// makes it public, Streamlet looks for a private one with the title, and else makes a new one.
     private static func savedID(for service: ServiceID) -> String? {
         UserDefaults.standard.string(forKey: "streamletPlaylist." + service.rawValue)
     }
@@ -23,15 +23,15 @@ enum ServicePlaylist {
         UserDefaults.standard.set(id, forKey: "streamletPlaylist." + service.rawValue)
     }
 
-    /// Returns the number of tracks that went into the playlist.
+    /// Returns the ids of the tracks that are in the playlist now.
     @discardableResult
-    static func add(_ trackIDs: [String], service: ServiceID, in webView: WKWebView?) async throws -> Int {
+    static func add(_ trackIDs: [String], service: ServiceID, in webView: WKWebView?) async throws -> Set<String> {
         guard supports(service) else { throw ServiceQueue.QueueError.unsupported(service) }
         guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
             throw ServiceQueue.QueueError.noPage
         }
         let ids = trackIDs.filter { !$0.isEmpty && $0.count <= 20 && $0.allSatisfy(\.isNumber) }
-        guard !ids.isEmpty else { return 0 }
+        guard !ids.isEmpty else { return [] }
         let value = try await webView.callAsyncJavaScript(
             deezerScript,
             arguments: ["ids": ids, "savedID": savedID(for: service) ?? "", "title": title],
@@ -39,7 +39,7 @@ enum ServicePlaylist {
         guard let result = value as? [String: Any] else { throw ServiceQueue.QueueError.page("\(service.name) did not answer.") }
         if let message = PlayerState.validText(result["error"]) { throw ServiceQueue.QueueError.page(message) }
         if let id = result["playlist"] as? String, !id.isEmpty, id.count <= 30 { save(id, for: service) }
-        return (result["added"] as? NSNumber)?.intValue ?? 0
+        return Set((result["addedIDs"] as? [String] ?? []).filter(ids.contains))
     }
 
     /// Deezer's own gateway, as its web player uses it: the user's playlists, a new
@@ -60,12 +60,12 @@ enum ServicePlaylist {
         if (!user.checkForm || !(Number(userID) > 0)) return { error: 'Sign in to Deezer first.' };
         const token = user.checkForm;
 
-        // The playlist from last time, else one of the user's own with the title.
+        // The playlist from last time, else one of the user's own with the title. Only a
+        // private playlist with the title counts: status 1 is private on Deezer.
         const profile = await gateway('deezer.pageProfile', { USER_ID: userID, tab: 'playlists', nb: 2000 }, token);
         const own = ((profile && profile.TAB && profile.TAB.playlists && profile.TAB.playlists.data) || [])
-            .filter(function(p) { return String(p.PARENT_USER_ID) === userID; });
-        let playlist = own.find(function(p) { return savedID && String(p.PLAYLIST_ID) === savedID; })
-            || own.find(function(p) { return p.TITLE === title; });
+            .filter(function(p) { return String(p.PARENT_USER_ID) === userID && p.TITLE === title && String(p.STATUS) === '1'; });
+        let playlist = own.find(function(p) { return savedID && String(p.PLAYLIST_ID) === savedID; }) || own[0];
         let playlistID = playlist ? String(playlist.PLAYLIST_ID) : '';
         if (!playlistID) {
             playlistID = String(await gateway('playlist.create', {
@@ -87,7 +87,7 @@ enum ServicePlaylist {
                 playlist_id: playlistID, songs: missing.slice(i, i + 100).map(function(id) { return [id, 0]; }), offset: -1
             }, token);
         }
-        return { playlist: playlistID, added: missing.length };
+        return { playlist: playlistID, addedIDs: Array.from(new Set(ids)) };
     } catch (e) {
         return { error: 'The Streamlet playlist: ' + String(e && e.message || e) };
     }
