@@ -203,8 +203,14 @@ class MediaSessionBridge {
             if (!el || el.__streamletBound) return;
             el.__streamletBound = true;
 
+            // Some players play a short sound from a data: URL to unlock audio (Deezer
+            // does). That is not the track: it must not become the active element.
+            const isUnlockSound = function() {
+                try { return String(el.currentSrc || el.src || '').indexOf('data:') === 0; } catch (e) { return false; }
+            };
+
             const onPlay = function() {
-                if (isAudible(el)) {
+                if (isAudible(el) && !isUnlockSound()) {
                     try { state.activeElId = idFor(el); } catch (e) {}
                     try { state.activeElRef = (typeof WeakRef !== 'undefined') ? new WeakRef(el) : el; } catch (e) { try { state.activeElRef = el; } catch (e2) {} }
                     sendUpdate({ isPlaying: true });
@@ -212,10 +218,16 @@ class MediaSessionBridge {
                 }
             };
 
+            // A reset element (new src, load()) stops without a pause event: only
+            // "emptied" comes. When another element stops, the active one can be one
+            // that stopped like this before.
             const onPause = function() {
                 if (idFor(el) === state.activeElId) {
-                    sendUpdate({ isPlaying: false });
+                    if (el.paused || el.ended) sendUpdate({ isPlaying: false });
+                    return;
                 }
+                const active = getActiveElement();
+                if (!active || active.paused || active.ended) sendUpdate({ isPlaying: false });
             };
 
             const onTime = function() {
@@ -235,6 +247,9 @@ class MediaSessionBridge {
             try { el.addEventListener('playing', onPlay); } catch (e) {}
             try { el.addEventListener('pause', onPause); } catch (e) {}
             try { el.addEventListener('ended', onPause); } catch (e) {}
+            // A player that loads the next track into the same element empties it first.
+            // Only an element that is still stopped a second later counts.
+            try { el.addEventListener('emptied', function() { setTimeout(onPause, 1000); }); } catch (e) {}
             try { el.addEventListener('timeupdate', onTime); } catch (e) {}
             try { el.addEventListener('durationchange', onTime); } catch (e) {}
             try { el.addEventListener('loadedmetadata', onTime); } catch (e) {}
