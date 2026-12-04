@@ -64,9 +64,8 @@ bandcamp.com, api.deezer.com), without cookies. To find the tracks in the open
 service, it sends their artists and titles to that service, for example to
 api.deezer.com. It does this already while it shows the tracks of a page, before
 you add them. Then it adds them to the queue of the service's player in the open
-page. When you choose "Queue + Playlist" (Deezer only), it also adds them to a
-private playlist "Streamlet" in your account, so they are on your other devices
-too. Streamlet makes this playlist when it is not there, and changes no other
+page. With "Add to Playlist" (Deezer only), it adds them instead to a private
+playlist "Streamlet" in your account, so they are on your other devices too. Streamlet makes this playlist when it is not there, and changes no other
 playlist. To show which services you are signed in to, Streamlet looks at the
 names of the sign-in cookies in its own web data (for example `arl` for Deezer). It
 never reads their values. Pages that you save as sources are read again in the

@@ -60,11 +60,11 @@ final class ImportModel: ObservableObject {
         preview = nil
     }
 
-    /// The tracks go into the queue of the open service, each as soon as it is found. The
-    /// preview stays and shows how far they are.
-    func addToQueue(_ store: FeedStore) {
+    /// The tracks go into the queue or the playlist of the open service, each as soon as it
+    /// is found. The preview stays and shows how far they are.
+    func add(to store: FeedStore, destination: Destination) {
         guard let preview else { return }
-        store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle), send: true)
+        store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle), to: destination)
         error = nil
     }
 }
@@ -251,18 +251,12 @@ private struct PreviewList: View {
                 if preview.candidates.contains(where: { $0.item.isAlbum }) {
                     AlbumSelectionPicker(store: store)
                 }
-                PlaylistPicker(store: store)
                 Spacer()
                 Button(previewIsAdded ? "Close" : "Cancel") { model.cancel() }
                     .buttonStyle(PillButtonStyle(kind: .plain))
                     .keyboardShortcut(.cancelAction)
                     .focusable(false)
-                Button("Add to Queue") { model.addToQueue(store) }
-                    .buttonStyle(PillButtonStyle())
-                    .help(store.service.map { "Adds the tracks to the \($0.name) queue" } ?? "Open a service first")
-                    .keyboardShortcut(.defaultAction)
-                    .focusable(false)
-                    .disabled(!store.canSend)
+                SendButtons(store: store, disabled: false) { model.add(to: store, destination: $0) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -273,7 +267,7 @@ private struct PreviewList: View {
     private var previewIsAdded: Bool {
         guard let service = store.service else { return false }
         return preview.candidates.allSatisfy { candidate in
-            store.entries.contains { $0.item == candidate.item && ($0.sentTo.contains(service) || $0.sendTo == service) }
+            store.entries.contains { $0.item == candidate.item && (store.isSent($0) || $0.sendTo == service) }
         }
     }
 
@@ -319,27 +313,27 @@ private struct AlbumSelectionPicker: View {
     }
 }
 
-/// Where the tracks go: only into the queue of the web player, or also into the
+/// The two ways to add tracks: into the queue of the web player, or into the
 /// "Streamlet" playlist, which is on the user's phone too.
-private struct PlaylistPicker: View {
+private struct SendButtons: View {
     @ObservedObject var store: FeedStore
+    let disabled: Bool
+    let action: (Destination) -> Void
 
     var body: some View {
         if store.canAddToPlaylist {
-            Menu {
-                Picker("Add To", selection: $store.addsToPlaylist) {
-                    Text("Queue Only").tag(false)
-                    Text("Queue and “\(ServicePlaylist.title)” Playlist").tag(true)
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text(store.addsToPlaylist ? "Queue + Playlist" : "Queue Only")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .tint(Look.muted)
-            .help("The queue is only in this player. The “\(ServicePlaylist.title)” playlist is on your phone too: Streamlet makes it when it is not there.")
+            Button("Add to Playlist") { action(.playlist) }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+                .focusable(false)
+                .help("Adds the tracks to the “\(ServicePlaylist.title)” playlist in your \(store.service?.name ?? "") account. It is on your phone too. Streamlet makes it when it is not there.")
+                .disabled(disabled)
         }
+        Button("Enqueue") { action(.queue) }
+            .buttonStyle(PillButtonStyle())
+            .keyboardShortcut(.defaultAction)
+            .focusable(false)
+            .help(store.service.map { "Adds the tracks to the queue of the \($0.name) player" } ?? "Open a service first")
+            .disabled(disabled || !store.canSend)
     }
 }
 
@@ -589,11 +583,13 @@ private struct ItemStatus: View {
     var body: some View {
         if let entry = store.entries.first(where: { $0.item == item }) {
             let state = store.state(of: entry)
-            if store.isSent(entry) {
+            let name = store.service?.name ?? "the service"
+            if store.isWaiting(entry) {
+                ProgressView().controlSize(.mini)
+                    .help(entry.destination == .queue ? "Goes to the queue when found" : "Goes to the playlist when found")
+            } else if store.isSent(entry) {
                 Image(systemName: "checkmark.circle.fill").foregroundColor(Look.accent)
-                    .help("In the \(store.service?.name ?? "service") queue")
-            } else if store.isWaiting(entry) {
-                ProgressView().controlSize(.mini).help("Goes to the queue when found")
+                    .help(doneText(entry, name: name))
             } else if state == .notFound || state == .failed {
                 StateIcon(state: state, serviceName: store.service?.name)
             } else {
@@ -601,6 +597,15 @@ private struct ItemStatus: View {
             }
         } else {
             newDot
+        }
+    }
+
+    private func doneText(_ entry: QueueEntry, name: String) -> String {
+        guard let service = store.service else { return "Added" }
+        switch (entry.sentTo.contains(service), entry.inPlaylist.contains(service)) {
+        case (true, true): return "In the \(name) queue and the “\(ServicePlaylist.title)” playlist"
+        case (false, true): return "In the “\(ServicePlaylist.title)” playlist"
+        default: return "In the \(name) queue"
         }
     }
 
@@ -847,10 +852,13 @@ private struct SourceItemsView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .contextMenu(forSelectionType: String.self) { ids in
-                    Button("Add to \(store.service?.name ?? "") Queue") { add(ids) }
+                    Button("Enqueue") { add(ids, to: .queue) }
                         .disabled(!store.canSend)
+                    if store.canAddToPlaylist {
+                        Button("Add to Playlist") { add(ids, to: .playlist) }
+                    }
                 } primaryAction: { ids in
-                    if store.canSend { add(ids) }
+                    if store.canSend { add(ids, to: .queue) }
                 }
             }
             Hairline()
@@ -941,13 +949,11 @@ private struct SourceItemsView: View {
             if allRows.contains(where: { $0.candidate.item.isAlbum }) {
                 AlbumSelectionPicker(store: store)
             }
-            PlaylistPicker(store: store)
             Spacer()
-            Button(primaryTitle) { add(targetIDs) }
-                .buttonStyle(PillButtonStyle())
-                .focusable(false)
-                .help(store.service.map { "Adds the tracks to the \($0.name) queue" } ?? "Open a service first")
-                .disabled(targetIDs.isEmpty || !store.canSend)
+            Text(scopeText)
+                .font(.system(size: 12))
+                .foregroundColor(Look.muted)
+            SendButtons(store: store, disabled: targetIDs.isEmpty) { add(targetIDs, to: $0) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -961,9 +967,11 @@ private struct SourceItemsView: View {
         return Set((new.isEmpty ? rows : new).map(\.id))
     }
 
-    private var primaryTitle: String {
-        if !selection.isEmpty { return "Add Selected to Queue" }
-        return allRows.contains { $0.source.isNew($0.candidate.item) } ? "Add New to Queue" : "Add All to Queue"
+    /// Which tracks the buttons add
+    private var scopeText: String {
+        if !selection.isEmpty { return "\(selection.count) selected" }
+        let new = allRows.filter { $0.source.isNew($0.candidate.item) }.count
+        return new > 0 ? "\(new) new" : allRows.isEmpty ? "" : "All \(allRows.count)"
     }
 
     private func status(of row: Row) -> some View {
@@ -989,12 +997,12 @@ private struct SourceItemsView: View {
         return "\(count) new from \(from) \(from == 1 ? "source" : "sources")"
     }
 
-    /// Adds tracks to the queue in page order, each source with its own origin.
-    private func add(_ ids: Set<String>) {
+    /// Adds tracks to the queue or the playlist in page order, each source with its own origin.
+    private func add(_ ids: Set<String>, to destination: Destination) {
         for source in shownSources {
             let chosen = rows(of: source).filter { ids.contains($0.id) }.map(\.candidate)
             guard !chosen.isEmpty else { continue }
-            store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), send: true)
+            store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), to: destination)
             sources.markSeen(chosen.map(\.item), in: source.id)
         }
         selection = []

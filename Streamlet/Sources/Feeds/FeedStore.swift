@@ -28,10 +28,7 @@ final class FeedStore: ObservableObject {
     /// The last problem when tracks went to the service, for the window to show.
     @Published var sendError: String?
     /// Which tracks of an album go to the queue. Saved in the user defaults.
-    /// The tracks go also into the "Streamlet" playlist, where the service supports it.
-    @Published var addsToPlaylist = UserDefaults.standard.bool(forKey: "addsToPlaylist") {
-        didSet { UserDefaults.standard.set(addsToPlaylist, forKey: "addsToPlaylist") }
-    }
+    /// The open service has a "Streamlet" playlist that Streamlet can add to.
     var canAddToPlaylist: Bool { service.map(ServicePlaylist.supports) ?? false }
 
     @Published var albumSelection: AlbumSelection {
@@ -86,7 +83,7 @@ final class FeedStore: ObservableObject {
         // The entries are only a buffer for sending: tracks that never went to a queue
         // and do not wait for one (from the list of older versions) are dropped.
         let saved = load([QueueEntry].self, from: "queue.json") ?? []
-        entries = saved.filter { $0.sendTo != nil || !$0.sentTo.isEmpty }
+        entries = saved.filter { $0.sendTo != nil || !$0.sentTo.isEmpty || !$0.inPlaylist.isEmpty }
         cache = load(ResolverCache.self, from: "resolver-cache.json") ?? ResolverCache()
         if cache.upgrade() { saveCache() }
         if entries.count != saved.count { saveQueue() }
@@ -99,39 +96,44 @@ final class FeedStore: ObservableObject {
         Task { signedIn = await ServiceLogin.signedIn() }
     }
 
-    /// The entry is in the queue of the open service.
+    /// The entry is in the queue or the playlist of the open service.
     func isSent(_ entry: QueueEntry) -> Bool {
-        service.map { entry.sentTo.contains($0) } ?? false
+        service.map { entry.sentTo.contains($0) || entry.inPlaylist.contains($0) } ?? false
     }
 
-    /// The entry goes to the queue of the open service when it is found.
+    /// The entry goes to the open service when it is found.
     func isWaiting(_ entry: QueueEntry) -> Bool {
-        service != nil && entry.sendTo == service && !isSent(entry)
+        guard let service, entry.sendTo == service else { return false }
+        return !entry.isDone(entry.destination, in: service)
     }
 
     // MARK: Adding
 
     /// Adds the tracks of a page. Items that are known already are not added again.
-    /// With `send`, all of them go into the queue of the open service. Returns the new entries.
+    /// With a destination, all of them go there in the open service. Returns the new entries.
     @discardableResult
-    func add(_ candidates: [Candidate], from origin: Origin, send: Bool = false) -> [QueueEntry] {
+    func add(_ candidates: [Candidate], from origin: Origin, to destination: Destination? = nil) -> [QueueEntry] {
         let known = Set(entries.map(\.item))
-        let target = send ? service : nil
-        if target != nil { showPlayer?() }
+        let target = destination == nil ? nil : service
+        // The queue is in the player: the user sees it grow. A playlist changes in the account.
+        if target != nil, destination == .queue { showPlayer?() }
+        let destination = destination ?? .queue
         var seen = Set<QueueItem>()
         let new = candidates.compactMap { candidate -> QueueEntry? in
             guard !known.contains(candidate.item), seen.insert(candidate.item).inserted else { return nil }
             var entryOrigin = origin
             entryOrigin.offset = candidate.offset
             return QueueEntry(item: candidate.item, knownLinks: candidate.knownLinks, origin: entryOrigin,
-                              sendTo: target)
+                              sendTo: target, destination: destination)
         }
         entries += new
-        // Items that were in the list already go to the service queue too.
+        // Items that were known already go there too.
         if let target {
             let items = Set(candidates.map(\.item))
-            for index in entries.indices where !entries[index].sentTo.contains(target) && items.contains(entries[index].item) {
+            for index in entries.indices
+            where !entries[index].isDone(destination, in: target) && items.contains(entries[index].item) {
                 entries[index].sendTo = target
+                entries[index].destination = destination
                 // A search that failed before gets a new try.
                 failedIDs.remove(entries[index].id)
             }
@@ -151,6 +153,7 @@ final class FeedStore: ObservableObject {
         sendError = nil
         for index in entries.indices where ids.contains(entries[index].id) && !entries[index].sentTo.contains(service) {
             entries[index].sendTo = service
+            entries[index].destination = .queue
         }
         // A search that failed before, for example while the page was loading, gets a new try.
         failedIDs.subtract(ids)
@@ -173,24 +176,24 @@ final class FeedStore: ObservableObject {
             }
             break
         }
-        guard !ready.isEmpty else { return }
-        let sending = ready.map { entries[$0] }
+        guard let first = ready.first else { return }
+        // One destination at a time, in list order.
+        let destination = entries[first].destination
+        let sending = ready.map { entries[$0] }.prefix { $0.destination == destination }.map { $0 }
         let ids = sending.flatMap { entry in result(of: entry, service: service).map { ServiceQueue.trackIDs(for: $0, service: service, albums: albumSelection) } ?? [] }
         sendTask = Task { [weak self] in
             guard let self else { return }
             do {
                 if !ids.isEmpty {
-                    // The playlist first: it takes tracks also when the player is not ready
-                    // for its queue. Tracks that are in it already are left out.
-                    if self.addsToPlaylist, ServicePlaylist.supports(service) {
-                        try await ServicePlaylist.add(ids, service: service, in: self.serviceWebView?())
+                    switch destination {
+                    case .queue: _ = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
+                    case .playlist: try await ServicePlaylist.add(ids, service: service, in: self.serviceWebView?())
                     }
-                    _ = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
                 }
-                self.finishSending(sending, to: service, sent: true)
+                self.finishSending(sending, to: service, destination: destination, sent: true)
             } catch {
                 self.sendError = error.localizedDescription
-                self.finishSending(sending, to: service, sent: false)
+                self.finishSending(sending, to: service, destination: destination, sent: false)
             }
             self.sendTask = nil
             // More entries can be ready now.
@@ -199,12 +202,16 @@ final class FeedStore: ObservableObject {
     }
 
     /// Found entries are sent. Entries that were not found, or that failed, stay in the list.
-    private func finishSending(_ sending: [QueueEntry], to service: ServiceID, sent: Bool) {
+    private func finishSending(_ sending: [QueueEntry], to service: ServiceID, destination: Destination, sent: Bool) {
         let found = Set(sending.filter { state(of: $0).isFound }.map(\.id))
         let ids = Set(sending.map(\.id))
         for index in entries.indices where ids.contains(entries[index].id) {
             entries[index].sendTo = nil
-            if sent, found.contains(entries[index].id) { entries[index].sentTo.insert(service) }
+            guard sent, found.contains(entries[index].id) else { continue }
+            switch destination {
+            case .queue: entries[index].sentTo.insert(service)
+            case .playlist: entries[index].inPlaylist.insert(service)
+            }
         }
         saveQueue()
     }

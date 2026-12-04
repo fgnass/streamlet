@@ -179,7 +179,7 @@ final class DebugBridge {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return .error("need a URL") }
         do {
             let result = try await PageLoader().load(url)
-            let added = FeedStore.shared.add(result.candidates, from: Origin(pageURL: url, pageTitle: result.pageTitle), send: send)
+            let added = FeedStore.shared.add(result.candidates, from: Origin(pageURL: url, pageTitle: result.pageTitle), to: send ? .queue : nil)
             return .json(["read": result.candidates.count, "added": added.count])
         } catch {
             return .error(error.localizedDescription)

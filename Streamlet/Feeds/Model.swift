@@ -118,6 +118,12 @@ public struct Candidate: Codable, Hashable {
     }
 }
 
+/// Where an entry goes in a service: the queue of its web player, or the "Streamlet"
+/// playlist in the user's account
+public enum Destination: String, Codable, Hashable {
+    case queue, playlist
+}
+
 public struct QueueEntry: Codable, Hashable, Identifiable {
     public var id: UUID
     public var item: QueueItem
@@ -126,22 +132,33 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
     public var addedAt: Date
     /// The services whose queue has the entry.
     public var sentTo: Set<ServiceID>
-    /// The service whose queue gets the entry as soon as it is found there.
+    /// The services whose "Streamlet" playlist has the entry.
+    public var inPlaylist: Set<ServiceID>
+    /// The service that gets the entry as soon as it is found there, and where it goes.
     public var sendTo: ServiceID?
+    public var destination: Destination
 
     public init(id: UUID = UUID(), item: QueueItem, knownLinks: [ServiceLink] = [], origin: Origin,
-                addedAt: Date = Date(), sentTo: Set<ServiceID> = [], sendTo: ServiceID? = nil) {
+                addedAt: Date = Date(), sentTo: Set<ServiceID> = [], inPlaylist: Set<ServiceID> = [],
+                sendTo: ServiceID? = nil, destination: Destination = .queue) {
         self.id = id
         self.item = item
         self.knownLinks = knownLinks
         self.origin = origin
         self.addedAt = addedAt
         self.sentTo = sentTo
+        self.inPlaylist = inPlaylist
         self.sendTo = sendTo
+        self.destination = destination
+    }
+
+    /// The entry is in the queue or the playlist of the service.
+    public func isDone(_ destination: Destination, in service: ServiceID) -> Bool {
+        destination == .queue ? sentTo.contains(service) : inPlaylist.contains(service)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, item, knownLinks, origin, addedAt, sentTo, sendTo
+        case id, item, knownLinks, origin, addedAt, sentTo, inPlaylist, sendTo, destination
     }
 
     public init(from decoder: Decoder) throws {
@@ -152,6 +169,8 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
         origin = try container.decode(Origin.self, forKey: .origin)
         addedAt = try container.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
         sentTo = try container.decodeIfPresent(Set<ServiceID>.self, forKey: .sentTo) ?? []
+        inPlaylist = try container.decodeIfPresent(Set<ServiceID>.self, forKey: .inPlaylist) ?? []
         sendTo = try container.decodeIfPresent(ServiceID.self, forKey: .sendTo)
+        destination = try container.decodeIfPresent(Destination.self, forKey: .destination) ?? .queue
     }
 }

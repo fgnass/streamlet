@@ -5,7 +5,7 @@ final class ModelTests: XCTestCase {
     func testQueueEntryRoundTrip() throws {
         let entry = QueueEntry(item: .track([TrackRef(artists: ["A"], title: "B")]),
                                origin: Origin(pageURL: URL(string: "https://www.byte.fm/")!),
-                               sentTo: [.deezer], sendTo: .spotify)
+                               sentTo: [.deezer], inPlaylist: [.deezer], sendTo: .spotify, destination: .playlist)
         let decoded = try JSONDecoder().decode(QueueEntry.self, from: JSONEncoder().encode(entry))
         XCTAssertEqual(decoded, entry)
     }
@@ -19,6 +19,8 @@ final class ModelTests: XCTestCase {
         let entry = try JSONDecoder().decode(QueueEntry.self, from: Data(json.utf8))
         XCTAssertEqual(entry.sentTo, [])
         XCTAssertNil(entry.sendTo)
+        XCTAssertEqual(entry.destination, .queue)
+        XCTAssertEqual(entry.inPlaylist, [])
         XCTAssertEqual(entry.item, .album(AlbumRef(artists: ["A"], title: "B")))
     }
 }
