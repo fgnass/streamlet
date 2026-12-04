@@ -200,6 +200,56 @@ b, strong { font-weight: 700; }
 .window-bar i { width: 11px; height: 11px; border-radius: 50%; background: #4a474d; }
 .window-bar span { position: absolute; left: 0; right: 0; text-align: center; }
 
+/* Import: the Import Tracks window, built in HTML with invented tracks */
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.import {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 40px clamp(32px, 6vw, 88px); align-items: center;
+  padding: var(--section) var(--edge);
+  border-top: 1.5px solid var(--ink);
+}
+.import-copy { order: 2; --on: var(--ink); }
+.import-copy p { margin-top: 24px; font-size: 1.12rem; max-width: 30em; }
+.imp { font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", var(--sans); color: #f2f2f4; background: var(--app-panel); }
+.imp-body { display: grid; grid-template-columns: 186px minmax(0, 1fr); min-height: 440px; }
+.imp-side { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: #232225; border-right: 1px solid #000; }
+.imp-nav { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 9px; border-radius: 7px; color: #f2f2f4; white-space: nowrap; overflow: hidden; }
+.imp-nav svg { width: 15px; height: 15px; fill: currentColor; flex: none; }
+.imp-nav i { width: 15px; height: 15px; border-radius: 4px; background: var(--c); flex: none; }
+.imp-nav em { margin-left: auto; font-style: normal; font-size: 11.5px; color: #9d9ba3; }
+.imp-nav-on { background: #3a393d; }
+.imp-add { color: #9d9ba3; }
+.imp-head { margin: 12px 0 2px 9px; font-size: 11px; font-weight: 700; color: #b9b7bf; }
+.imp-main { display: flex; flex-direction: column; min-width: 0; }
+.imp-link { display: flex; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #2a292c; }
+.imp-link span { flex: 1; min-width: 0; padding: 6px 12px; border: 1.5px solid #4a494d; border-radius: 99px; color: #85838b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-link b { padding: 6px 13px; border-radius: 99px; background: #2e2d31; color: #6d6b73; font-weight: 600; white-space: nowrap; }
+.imp-title { display: flex; flex-direction: column; padding: 12px 16px 8px; }
+.imp-title b { font-size: 15px; }
+.imp-title span { color: #9d9ba3; font-size: 12px; }
+.imp-list { list-style: none; margin: 0; padding: 0 10px; flex: 1; }
+.imp-row { display: flex; align-items: center; gap: 11px; padding: 4px 6px; border-radius: 6px; }
+.imp-row:hover { background: #222124; }
+.imp-cover { width: 38px; height: 38px; flex: none; border-radius: 4px; overflow: hidden; background: linear-gradient(135deg, #3b3a40, #29282c); }
+.imp-cover img { width: 100%; height: 100%; object-fit: cover; }
+.imp-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.imp-text b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-text span { font-size: 12px; color: #9d9ba3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-status { position: relative; width: 16px; height: 16px; flex: none; }
+.imp-row[data-state="new"] .imp-status::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #0a84ff; }
+.imp-row[data-state="waiting"] .imp-status::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px solid #5b5a60; border-top-color: #e6e5ea; animation: imp-spin 0.8s linear infinite; }
+.imp-row[data-state="sent"] .imp-status::after { content: ""; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid #30d158; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+@keyframes imp-spin { to { transform: rotate(360deg); } }
+.imp-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid #2a292c; }
+.imp-service { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.imp-service i { width: 14px; height: 14px; border-radius: 4px; background: #a238ff; }
+.imp-service::after { content: "⌄"; margin: -6px 0 0 -2px; color: #b9b7bf; }
+.imp-scope { margin-left: auto; color: #9d9ba3; font-size: 12px; }
+.imp-btn { font: inherit; font-weight: 500; padding: 5px 12px; border: 0; border-radius: 99px; background: #3a393d; color: #f2f2f4; cursor: pointer; }
+.imp-btn-main { background: #0a84ff; color: #fff; }
+.imp-btn:disabled { background: #2e2d31; color: #6d6b73; cursor: default; }
+.imp-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
 /* Colour fields. Each one puts its app surface where the Mac puts it. */
 
 .field {
@@ -617,6 +667,10 @@ b, strong { font-weight: 700; }
   .hero-copy { width: auto; padding: 20px var(--edge) 0; }
 
   .services { grid-template-columns: minmax(0, 1fr); }
+  .import { grid-template-columns: minmax(0, 1fr); }
+  .import-copy { order: 0; }
+  .imp-body { grid-template-columns: minmax(0, 1fr); }
+  .imp-side { display: none; }
 
   .field-inner, .field-notch .field-inner, .field-head { grid-template-columns: minmax(0, 1fr); }
   .field-menubar .field-inner { padding-top: 8px; }

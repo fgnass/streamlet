@@ -444,4 +444,41 @@
   }).observe(mbSection);
   mbShowTrack(false);
   mbShowTime();
+
+  // Import demo: Enqueue and Add to Playlist send the new rows, as in the app
+  const impRows = [...document.querySelectorAll(".imp-row")];
+  const impScope = document.getElementById("imp-scope");
+  const impCounts = [...document.querySelectorAll(".imp-nav em")];
+  const impButtons = [document.getElementById("imp-enqueue"), document.getElementById("imp-playlist")];
+  const impLabel = (row, text) => {
+    row.querySelector(".imp-status").title = text;
+    row.querySelector(".imp-status .visually-hidden").textContent = text;
+  };
+  const impSend = (done) => {
+    const rows = impRows.filter((row) => row.dataset.state === "new");
+    if (!rows.length) return;
+    impButtons.forEach((b) => { b.disabled = true; });
+    impScope.textContent = "Sending…";
+    rows.forEach((row, i) => {
+      row.dataset.state = "waiting";
+      impLabel(row, "Waiting");
+      setTimeout(() => {
+        row.dataset.state = "sent";
+        impLabel(row, done);
+        if (i === rows.length - 1) {
+          impScope.textContent = "Nothing new";
+          impCounts.forEach((c) => { c.hidden = true; });
+          // Start again after a while, so the demo works more than once.
+          setTimeout(() => {
+            rows.forEach((r) => { r.dataset.state = "new"; impLabel(r, "New"); });
+            impScope.textContent = `${rows.length} new`;
+            impCounts.forEach((c) => { c.hidden = false; });
+            impButtons.forEach((b) => { b.disabled = false; });
+          }, 4000);
+        }
+      }, reduceMotion ? 0 : 500 + i * 350);
+    });
+  };
+  impButtons[0].addEventListener("click", () => impSend("In the queue"));
+  impButtons[1].addEventListener("click", () => impSend("In the Streamlet playlist"));
 })();
