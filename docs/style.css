@@ -206,7 +206,6 @@ b, strong { font-weight: 700; }
 .import {
   display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 40px clamp(32px, 6vw, 88px); align-items: center;
   padding: var(--section) var(--edge);
-  border-top: 1.5px solid var(--ink);
 }
 .import-copy { order: 2; --on: var(--ink); }
 .import-copy p { margin-top: 24px; font-size: 1.12rem; max-width: 30em; }

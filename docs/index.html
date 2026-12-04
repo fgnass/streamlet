@@ -122,51 +122,6 @@
     </figure>
   </section>
 
-  <!-- Import: tracks from music blogs into the queue -->
-  <section class="import" id="import" aria-labelledby="import-h">
-    <div class="import-copy">
-      <h2 id="import-h">Play what the music blogs recommend.</h2>
-      <p>Give Streamlet the link to a page with tracks: a music blog, the playlist of a radio show, a list of the best albums of the year. Streamlet reads the artists and titles and finds them in the service that is open. Click <em>Enqueue</em>, and they play next.</p>
-      <ul class="facts">
-        <li>Save pages as sources and see what is new each time</li>
-        <li>Works with Spotify, Deezer, YouTube Music and YouTube</li>
-        <li>On Deezer, also into a “Streamlet” playlist for your phone</li>
-        <li>Hides the tracks that the service does not have</li>
-      </ul>
-    </div>
-    <figure class="window imp" aria-label="The Import Tracks window of Streamlet, with invented sample tracks">
-      <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Import Tracks</span></div>
-      <div class="imp-body">
-        <div class="imp-side" aria-hidden="true">
-          <span class="imp-nav"><svg viewBox="0 0 16 16"><path d="M8 1.5l1.4 4.1 4.1 1.4-4.1 1.4L8 12.5 6.6 8.4 2.5 7l4.1-1.4z"/></svg>All New<em>4</em></span>
-          <span class="imp-head">Sources</span>
-          <span class="imp-nav imp-nav-on"><i style="--c:#d2457f"></i>Tuesday Finds<em>4</em></span>
-          <span class="imp-nav"><i style="--c:#ff8a3d"></i>Night Shift Radio</span>
-          <span class="imp-nav"><i style="--c:#61b2aa"></i>Albums of the Year</span>
-          <span class="imp-nav imp-add">+ Add Source</span>
-        </div>
-        <div class="imp-main">
-          <div class="imp-link" aria-hidden="true"><span>Link to a page with tracks</span><b>Read Tracks</b></div>
-          <div class="imp-title"><b>Tuesday Finds</b><span>tuesdayfinds.example</span></div>
-          <ul class="imp-list">
-          <li class="imp-row" data-state="sent"><span class="imp-cover"><img src="assets/img/cover-1.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>Low Tide Radio</b><span>Marla Venn</span></span><span class="imp-status" title="In the queue"><span class="visually-hidden">In the queue</span></span></li>
-          <li class="imp-row" data-state="sent"><span class="imp-cover"><img src="assets/img/cover-3.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>White Heels</b><span>Odile Fenn</span></span><span class="imp-status" title="In the queue"><span class="visually-hidden">In the queue</span></span></li>
-          <li class="imp-row" data-state="new"><span class="imp-cover"></span><span class="imp-text"><b>Paper Lanterns</b><span>Kito Arash · Harbour Lights Remix</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
-          <li class="imp-row" data-state="new"><span class="imp-cover"><img src="assets/img/cover-4.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>Petunia Static</b><span>Glasshaus Choir</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
-          <li class="imp-row" data-state="new"><span class="imp-cover"></span><span class="imp-text"><b>Second Summer</b><span>Nell & The Quiet Hours</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
-          <li class="imp-row" data-state="new"><span class="imp-cover"><img src="assets/img/cover-2.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>Double Parked</b><span>The Yellow Doors</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
-          </ul>
-          <div class="imp-foot">
-            <span class="imp-service" aria-hidden="true"><i></i>Deezer</span>
-            <span class="imp-scope" id="imp-scope">4 new</span>
-            <button type="button" class="imp-btn" id="imp-playlist">Add to Playlist</button>
-            <button type="button" class="imp-btn imp-btn-main" id="imp-enqueue">Enqueue</button>
-          </div>
-        </div>
-      </div>
-    </figure>
-  </section>
-
   <!-- Miniplayer -->
   <section class="field field-mini" data-track="2" aria-labelledby="f-mini">
     <div class="field-head">
@@ -247,6 +202,51 @@
         <div><dt>Keep the pointer on it</dt><dd>Title and time</dd></div>
       </dl>
     </div>
+  </section>
+
+  <!-- Import: tracks from music blogs into the queue -->
+  <section class="import" id="import" aria-labelledby="import-h">
+    <div class="import-copy">
+      <h2 id="import-h">Play what the music blogs recommend.</h2>
+      <p>Give Streamlet the link to a page with tracks: a music blog, the playlist of a radio show, a list of the best albums of the year. Streamlet reads the artists and titles and finds them in the service that is open. Click <em>Enqueue</em>, and they play next.</p>
+      <ul class="facts">
+        <li>Save pages as sources and see what is new each time</li>
+        <li>Works with Spotify, Deezer, YouTube Music and YouTube</li>
+        <li>On Deezer, also into a “Streamlet” playlist for your phone</li>
+        <li>Hides the tracks that the service does not have</li>
+      </ul>
+    </div>
+    <figure class="window imp" aria-label="The Import Tracks window of Streamlet, with invented sample tracks">
+      <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Import Tracks</span></div>
+      <div class="imp-body">
+        <div class="imp-side" aria-hidden="true">
+          <span class="imp-nav"><svg viewBox="0 0 16 16"><path d="M8 1.5l1.4 4.1 4.1 1.4-4.1 1.4L8 12.5 6.6 8.4 2.5 7l4.1-1.4z"/></svg>All New<em>4</em></span>
+          <span class="imp-head">Sources</span>
+          <span class="imp-nav imp-nav-on"><i style="--c:#d2457f"></i>Tuesday Finds<em>4</em></span>
+          <span class="imp-nav"><i style="--c:#ff8a3d"></i>Night Shift Radio</span>
+          <span class="imp-nav"><i style="--c:#61b2aa"></i>Albums of the Year</span>
+          <span class="imp-nav imp-add">+ Add Source</span>
+        </div>
+        <div class="imp-main">
+          <div class="imp-link" aria-hidden="true"><span>Link to a page with tracks</span><b>Read Tracks</b></div>
+          <div class="imp-title"><b>Tuesday Finds</b><span>tuesdayfinds.example</span></div>
+          <ul class="imp-list">
+          <li class="imp-row" data-state="sent"><span class="imp-cover"><img src="assets/img/cover-1.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>Low Tide Radio</b><span>Marla Venn</span></span><span class="imp-status" title="In the queue"><span class="visually-hidden">In the queue</span></span></li>
+          <li class="imp-row" data-state="sent"><span class="imp-cover"><img src="assets/img/cover-3.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>White Heels</b><span>Odile Fenn</span></span><span class="imp-status" title="In the queue"><span class="visually-hidden">In the queue</span></span></li>
+          <li class="imp-row" data-state="new"><span class="imp-cover"></span><span class="imp-text"><b>Paper Lanterns</b><span>Kito Arash · Harbour Lights Remix</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
+          <li class="imp-row" data-state="new"><span class="imp-cover"><img src="assets/img/cover-4.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>Petunia Static</b><span>Glasshaus Choir</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
+          <li class="imp-row" data-state="new"><span class="imp-cover"></span><span class="imp-text"><b>Second Summer</b><span>Nell & The Quiet Hours</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
+          <li class="imp-row" data-state="new"><span class="imp-cover"><img src="assets/img/cover-2.webp" alt="" width="38" height="38" loading="lazy" decoding="async"></span><span class="imp-text"><b>Double Parked</b><span>The Yellow Doors</span></span><span class="imp-status" title="New"><span class="visually-hidden">New</span></span></li>
+          </ul>
+          <div class="imp-foot">
+            <span class="imp-service" aria-hidden="true"><i></i>Deezer</span>
+            <span class="imp-scope" id="imp-scope">4 new</span>
+            <button type="button" class="imp-btn" id="imp-playlist">Add to Playlist</button>
+            <button type="button" class="imp-btn imp-btn-main" id="imp-enqueue">Enqueue</button>
+          </div>
+        </div>
+      </div>
+    </figure>
   </section>
 
   <!-- Privacy -->
