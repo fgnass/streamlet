@@ -2,8 +2,8 @@ import Foundation
 import StreamletFeeds
 import WebKit
 
-/// Adds tracks to a playlist named "Streamlet" in the user's account. Unlike the queue of
-/// the web player, a playlist is also on the user's other devices. Streamlet makes the
+/// Adds tracks to a playlist named "Streamlet" in the user's account. The queue changes
+/// when the user plays an album or a playlist: the playlist keeps the tracks. Streamlet makes the
 /// playlist (private) when it is not there, and adds only tracks that are not in it yet.
 @MainActor
 enum ServicePlaylist {

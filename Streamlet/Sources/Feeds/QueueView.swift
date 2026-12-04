@@ -340,8 +340,8 @@ private struct AlbumSelectionPicker: View {
     }
 }
 
-/// The two ways to add tracks: into the queue of the web player, or into the
-/// "Streamlet" playlist, which is on the user's phone too.
+/// The two ways to add tracks: into the queue of the player, or into the "Streamlet"
+/// playlist, which keeps them when the queue changes.
 private struct SendButtons: View {
     @ObservedObject var store: FeedStore
     let disabled: Bool
@@ -352,7 +352,7 @@ private struct SendButtons: View {
             Button("Add to Playlist") { action(.playlist) }
                 .buttonStyle(PillButtonStyle(kind: .secondary))
                 .focusable(false)
-                .help("Adds the tracks to the “\(ServicePlaylist.title)” playlist in your \(store.service?.name ?? "") account. It is on your phone too. Streamlet makes it when it is not there.")
+                .help("Adds the tracks to the “\(ServicePlaylist.title)” playlist in your \(store.service?.name ?? "") account. They stay there when the queue changes. Streamlet makes it when it is not there.")
                 .disabled(disabled)
         }
         Button("Enqueue") { action(.queue) }

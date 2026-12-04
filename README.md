@@ -66,7 +66,7 @@ api.deezer.com. On youtube.com, it asks music.youtube.com from the open page,
 because youtube.com cannot search for songs and albums. It does this already while
 it shows the tracks of a page, before you add them. Then it adds them to the queue of the service's player in the open
 page. With "Add to Playlist" (Deezer only), it adds them instead to a private
-playlist "Streamlet" in your account, so they are on your other devices too. Streamlet makes this playlist when it is not there, and changes no other
+playlist "Streamlet" in your account, where they stay when the queue changes. Streamlet makes this playlist when it is not there, and changes no other
 playlist. To show which services you are signed in to, Streamlet looks at the
 names of the sign-in cookies in its own web data (for example `arl` for Deezer). It
 never reads their values. Pages that you save as sources are read again in the
