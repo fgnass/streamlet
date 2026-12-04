@@ -13,6 +13,7 @@ enum ServiceLogin {
         .spotify: ("spotify.com", ["sp_dc"]),
         // YouTube Music uses the Google sign-in of youtube.com.
         .youtubeMusic: ("youtube.com", ["SAPISID", "__Secure-3PAPISID"]),
+        .youtube: ("youtube.com", ["SAPISID", "__Secure-3PAPISID"]),
     ]
 
     static func signedIn(now: Date = Date()) async -> Set<ServiceID> {
@@ -54,6 +55,7 @@ extension ServiceID {
         case .deezer: return "https://www.deezer.com/"
         case .spotify: return "https://open.spotify.com/"
         case .youtubeMusic: return "https://music.youtube.com/"
+        case .youtube: return "https://www.youtube.com/"
         }
     }
 }

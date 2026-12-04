@@ -5,12 +5,15 @@ public enum ServiceID: String, Codable, CaseIterable, Hashable {
     case deezer
     case youtubeMusic
     case spotify
+    /// youtube.com itself: it finds tracks with the search of YouTube Music, whose videos also play there.
+    case youtube
 
     public var name: String {
         switch self {
         case .deezer: return "Deezer"
         case .youtubeMusic: return "YouTube Music"
         case .spotify: return "Spotify"
+        case .youtube: return "YouTube"
         }
     }
 
@@ -21,6 +24,7 @@ public enum ServiceID: String, Codable, CaseIterable, Hashable {
         if matches("music.youtube.com") { return .youtubeMusic }
         if matches("deezer.com") { return .deezer }
         if matches("spotify.com") { return .spotify }
+        if matches("youtube.com") { return .youtube }
         return nil
     }
 }

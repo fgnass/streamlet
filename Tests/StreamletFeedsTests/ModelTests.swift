@@ -10,6 +10,14 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(decoded, entry)
     }
 
+    func testServiceForHost() {
+        XCTAssertEqual(ServiceID.forHost("music.youtube.com"), .youtubeMusic)
+        XCTAssertEqual(ServiceID.forHost("www.youtube.com"), .youtube)
+        XCTAssertEqual(ServiceID.forHost("youtube.com"), .youtube)
+        XCTAssertEqual(ServiceID.forHost("www.deezer.com"), .deezer)
+        XCTAssertNil(ServiceID.forHost("notyoutube.com"))
+    }
+
     func testOlderListStillLoads() throws {
         // Lists from before the state per service had "sent" and "sendWhenFound"
         let json = #"""

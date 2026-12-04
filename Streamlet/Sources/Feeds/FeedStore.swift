@@ -219,7 +219,9 @@ final class FeedStore: ObservableObject {
     // MARK: Resolving
 
     private func result(of entry: QueueEntry, service: ServiceID) -> ResolverCache.Result? {
-        if let link = entry.knownLinks.first(where: { $0.service == service }) {
+        // A video of YouTube Music plays also on youtube.com.
+        let linkService = service == .youtube ? .youtubeMusic : service
+        if let link = entry.knownLinks.first(where: { $0.service == linkService }) {
             return .track(SearchHit(artists: [], title: "", url: link.url))
         }
         return cache.result(for: entry.item, service: service)
@@ -274,6 +276,10 @@ final class FeedStore: ObservableObject {
         case .youtubeMusic:
             let webView = serviceWebView
             return YouTubeMusicAdapter(client: YouTubeMusicPage.Client { webView?() })
+        case .youtube:
+            // youtube.com has no search for songs and albums. It asks YouTube Music.
+            let webView = serviceWebView
+            return YouTubeMusicAdapter(client: YouTubePage.Client { webView?() })
         }
     }
 
