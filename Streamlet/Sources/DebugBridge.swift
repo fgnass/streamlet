@@ -22,6 +22,7 @@ import WebKit
 ///   POST /send                  body: part of an entry name. Sends the matching entries to the service queue
 ///   POST /service               body: URL of a service. Opens it in the web player
 ///   GET  /feeds                 the list of imported tracks and their state
+///   POST /show                  body: queue or playlist. Shows it in the player
 @MainActor
 final class DebugBridge {
     static let shared = DebugBridge()
@@ -169,6 +170,14 @@ final class DebugBridge {
         case ("POST", "/chooser"): return showChooser()
         case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/send"): return sendEntries(String(decoding: request.body, as: UTF8.self))
+        case ("POST", "/show"):
+            // body: queue or playlist. Like the items in the service menu of the import window.
+            switch String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) {
+            case "queue": FeedStore.shared.showQueue()
+            case "playlist": FeedStore.shared.showPlaylist()
+            default: return .error("need queue or playlist")
+            }
+            return .json(["ok": true])
         default: return .error("unknown request", status: 404)
         }
     }
