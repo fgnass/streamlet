@@ -178,6 +178,15 @@ final class DebugBridge {
             app?.openConcerts()
             return concertsState()
         case ("GET", "/concerts"): return concertsState()
+        case ("POST", "/concerts/play"):
+            // body: a part of the name of a concert in the city
+            let name = String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let concert = ConcertStore.shared.visibleInCity.first(where: { $0.name.localizedCaseInsensitiveContains(name) }) else {
+                return .error("no such concert")
+            }
+            ConcertStore.shared.play([concert], perArtist: 5)
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            return .json(["concert": concert.name, "error": ConcertStore.shared.playError ?? NSNull()] as [String: Any])
         case ("POST", "/show"):
             // body: queue or playlist. Like the items in the service menu of the import window.
             switch String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) {
@@ -200,6 +209,8 @@ final class DebugBridge {
             "inCity": store.upcomingInCity.count,
             "activity": store.activity.map { "\($0)" } ?? NSNull(),
             "tasteArtists": store.taste?.artists.count ?? NSNull(),
+            "hidden": store.upcomingInCity.filter { store.hidden.contains($0.id) }.map(\.name),
+            "genres": Dictionary(store.genres.values.map { ($0, 1) }, uniquingKeysWith: +),
             "matches": store.upcomingInCity.compactMap { concert in
                 store.matches[concert.id].map { "\(concert.day) \(concert.name): \($0)" }
             },

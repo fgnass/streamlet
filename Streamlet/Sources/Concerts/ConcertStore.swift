@@ -38,6 +38,12 @@ final class ConcertStore: ObservableObject {
     @Published private(set) var matches: [String: ConcertMatch] = [:]
     /// A picture of an artist of the concert, by concert id
     @Published private(set) var pictures: [String: URL] = [:]
+    /// The main genre of the artist of the concert, by concert id
+    @Published private(set) var genres: [String: String] = [:]
+    /// Events that are no concerts: readings, films, comedy, or no artist that Deezer knows
+    @Published private(set) var hidden: Set<String> = []
+    /// What went wrong when the tracks of a concert should play
+    @Published var playError: String?
     /// What Streamlet does now, for the status line
     @Published private(set) var activity: Activity?
 
@@ -121,19 +127,38 @@ final class ConcertStore: ObservableObject {
             .sorted { $0.day != $1.day ? $0.day < $1.day : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// The coming concerts in the city without the events that are no concerts
+    var visibleInCity: [Concert] {
+        upcomingInCity.filter { !hidden.contains($0.id) }
+    }
+
+    /// The concerts that the user can like, the most likely first
+    var ranked: [Concert] {
+        visibleInCity
+            .compactMap { concert in matches[concert.id].map { (concert, $0.score) } }
+            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.day < $1.0.day }
+            .map(\.0)
+    }
+
     private func updateMatches() {
         var pictures: [String: URL] = [:]
+        var genres: [String: String] = [:]
+        var hidden = Set<String>()
         for concert in upcomingInCity {
             if let url = ConcertMatcher.picture(of: concert, infos: infos) { pictures[concert.id] = url }
+            if let genre = ConcertMatcher.genres(of: concert, infos: infos).first { genres[concert.id] = genre }
+            if !ConcertMatcher.isMusic(concert, infos: infos) { hidden.insert(concert.id) }
         }
         if pictures != self.pictures { self.pictures = pictures }
+        if genres != self.genres { self.genres = genres }
+        if hidden != self.hidden { self.hidden = hidden }
         guard let taste else {
             if !matches.isEmpty { matches = [:] }
             return
         }
         let byKey = taste.byKey
         var result: [String: ConcertMatch] = [:]
-        for concert in upcomingInCity where !concert.isCanceled {
+        for concert in upcomingInCity where !concert.isCanceled && !hidden.contains(concert.id) {
             if let match = ConcertMatcher.match(concert, infos: infos, taste: taste, tasteByKey: byKey) {
                 result[concert.id] = match
             }
@@ -242,6 +267,37 @@ final class ConcertStore: ObservableObject {
             }
         }
         saveInfos()
+    }
+
+    // MARK: Playing
+
+    /// Plays the most played tracks of the artists of the concerts in Deezer, right after
+    /// the track that plays now. The queue of the user stays.
+    func play(_ concerts: [Concert], perArtist: Int) {
+        let ids = concerts.flatMap { ConcertMatcher.topTracks(of: $0, infos: infos, perArtist: perArtist) }
+            .map(String.init)
+        guard !ids.isEmpty else {
+            playError = "Deezer has no tracks of this artist."
+            return
+        }
+        let feeds = FeedStore.shared
+        guard feeds.service == .deezer, let webView = feeds.serviceWebView?() else {
+            playError = "Open Deezer in the web player to play the artists of the concerts."
+            return
+        }
+        playError = nil
+        Task {
+            do {
+                try await DeezerPlayNow.play(Array(ids.prefix(200)), in: webView)
+            } catch {
+                playError = error.localizedDescription
+            }
+        }
+    }
+
+    /// The concert can play: Deezer knows tracks of its artists
+    func canPlay(_ concert: Concert) -> Bool {
+        !ConcertMatcher.topTracks(of: concert, infos: infos, perArtist: 1).isEmpty
     }
 
     // MARK: Files
@@ -365,7 +421,12 @@ enum DeezerArtistReader {
             return ArtistInfo(artist: nil, loadedAt: Date())
         }
         let related = try await DeezerArtistAPI.parseRelated(get(DeezerArtistAPI.relatedURL(artist.id)))
-        return ArtistInfo(artist: artist, related: related, loadedAt: Date())
+        let top = try await DeezerArtistAPI.parseTop(get(DeezerArtistAPI.topURL(artist.id)))
+        var genres: [String] = []
+        if let album = top.album {
+            genres = try await DeezerArtistAPI.parseGenres(get(DeezerArtistAPI.albumURL(album)))
+        }
+        return ArtistInfo(artist: artist, related: related, topTracks: top.tracks, genres: genres, loadedAt: Date())
     }
 
     private static func get(_ url: URL) async throws -> Data {
@@ -408,3 +469,62 @@ extension ConcertStore {
     }
 }
 #endif
+
+/// Plays tracks in Deezer's web player at once: after the track that plays now, so the
+/// queue of the user stays. Without a queue, the tracks become the queue.
+enum DeezerPlayNow {
+    @MainActor static func play(_ ids: [String], in webView: WKWebView) async throws {
+        guard let host = webView.url?.host, ServiceID.forHost(host) == .deezer else {
+            throw ServiceQueue.QueueError.noPage
+        }
+        let value = try await webView.callAsyncJavaScript(script, arguments: ["ids": ids], in: nil, contentWorld: .page)
+        if let message = PlayerState.validText((value as? [String: Any])?["error"]) {
+            throw ServiceQueue.QueueError.page(message)
+        }
+    }
+
+    /// `addNextTracks` and `playTrackAtIndex` are what Deezer's own "Play next" and a
+    /// click on a track in the queue do. They need the full track data from the gateway.
+    private static let script = #"""
+    const player = window.dzPlayer;
+    if (!player || typeof player.addNextTracks !== 'function' || typeof player.playTrackAtIndex !== 'function') {
+        return { error: 'The Deezer player is not ready. Wait until the page has loaded.' };
+    }
+    async function gateway(method, body, token) {
+        const response = await fetch('/ajax/gw-light.php?method=' + method + '&input=3&api_version=1.0&api_token=' +
+            encodeURIComponent(token), { method: 'POST', credentials: 'include', body: JSON.stringify(body) });
+        if (!response.ok) throw new Error('Deezer answered with HTTP ' + response.status);
+        return response.json();
+    }
+    try {
+        const user = (await gateway('deezer.getUserData', {}, '')).results || {};
+        if (!user.checkForm || !(Number(user.USER && user.USER.USER_ID) > 0)) return { error: 'Sign in to Deezer first.' };
+        let tracks = [];
+        for (let i = 0; i < ids.length; i += 100) {
+            const answer = await gateway('song.getListData', { sng_ids: ids.slice(i, i + 100) }, user.checkForm);
+            tracks = tracks.concat((answer.results && answer.results.data) || []);
+        }
+        // Deezer gives the songs in its own order: back to the order of the ids.
+        const byID = {};
+        tracks.forEach(function(t) { byID[String(t.SNG_ID)] = t; });
+        tracks = ids.map(function(id) { return byID[id]; }).filter(Boolean);
+        if (!tracks.length) return { error: 'Deezer has none of these tracks.' };
+        const context = { TYPE: 'track_page', ID: String(tracks[0].SNG_ID), CONTEXT_ID: '' };
+        const list = player.getTrackList() || [];
+        if (!list.length) {
+            await player.play({ data: tracks, index: 0, context: context, autoplay: true });
+            return { ok: true };
+        }
+        const current = player.getTrackListIndex();
+        player.addNextTracks(tracks, context);
+        // The first new track is after the current one.
+        for (let i = 0; i < 20 && (player.getTrackList() || []).length < list.length + 1; i++) {
+            await new Promise(function(resolve) { setTimeout(resolve, 100); });
+        }
+        await player.playTrackAtIndex(current + 1);
+        return { ok: true };
+    } catch (e) {
+        return { error: String(e && e.message || e) };
+    }
+    """#
+}

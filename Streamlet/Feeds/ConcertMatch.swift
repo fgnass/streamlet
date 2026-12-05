@@ -20,16 +20,23 @@ public struct ArtistInfo: Codable, Hashable {
     public var artist: DeezerArtist?
     /// The artists that Deezer finds related
     public var related: [DeezerArtist]
+    /// The Deezer ids of the most played tracks of the artist, the most played first
+    public var topTracks: [Int]?
+    /// The genres of the album with the most of these tracks
+    public var genres: [String]?
     public var loadedAt: Date
     /// The version of the data. Older data is read again.
     public var version: Int?
 
-    /// 2: with pictures
-    public static let currentVersion = 2
+    /// 2: with pictures. 3: with top tracks and genres.
+    public static let currentVersion = 3
 
-    public init(artist: DeezerArtist?, related: [DeezerArtist] = [], loadedAt: Date) {
+    public init(artist: DeezerArtist?, related: [DeezerArtist] = [], topTracks: [Int] = [], genres: [String] = [],
+                loadedAt: Date) {
         self.artist = artist
         self.related = related
+        self.topTracks = topTracks
+        self.genres = genres
         self.loadedAt = loadedAt
         version = Self.currentVersion
     }
@@ -87,6 +94,17 @@ public enum ConcertMatch: Hashable {
         if case .favorite = self { return true }
         return false
     }
+
+    /// How likely the user likes the concert, to sort. Artists that the user likes come
+    /// before all similar artists.
+    public var score: Double {
+        switch self {
+        case .favorite(_, let songs, let isFavorite):
+            return 100 + Double(min(songs, 20)) * 5 + (isFavorite ? 25 : 0)
+        case .similar(_, let score):
+            return min(score, 99)
+        }
+    }
 }
 
 extension Concert {
@@ -133,6 +151,42 @@ extension Concert {
 }
 
 public enum ConcertMatcher {
+    /// Words in the name of an event that is no concert
+    /// Only words that no band name has: "Film School" and "The Divine Comedy" play music.
+    static let otherEventWords = Pattern(#"\b(lesung|lesereise|vortrag|kurzfilm\w*|filmfestival|hörspiel|hoerspiel|kabarett|podiumsdiskussion|live-podcast)\b"#)
+
+    /// Deezer genres that are no music. The names come in the language of the user's region.
+    static let otherGenres: Set<String> = [
+        "comedy", "hörbücher", "hoerbuecher", "audiobooks", "livres audio", "filme/videospiele", "films/games",
+        "film/games", "kids", "kinder", "podcasts", "spoken word", "hörspiele",
+    ]
+
+    /// False for an event that is no concert: a reading, a film, comedy, or an event where
+    /// Deezer knows none of the names. True while Deezer was not asked yet.
+    public static func isMusic(_ concert: Concert, infos: [String: ArtistInfo]) -> Bool {
+        if otherEventWords.matches(concert.name) { return false }
+        let artists = artists(of: concert, infos: infos)
+        // Not all names asked yet
+        if artists.contains(where: { $0.info == nil }) { return true }
+        let found = artists.compactMap { $0.info?.artist != nil ? $0.info : nil }
+        guard !found.isEmpty else { return false }
+        let musical = found.filter { info in
+            let genres = (info.genres ?? []).map { $0.lowercased() }
+            return genres.isEmpty || !genres.allSatisfy(otherGenres.contains)
+        }
+        return !musical.isEmpty
+    }
+
+    /// The genres of the first artist of the concert that has some
+    public static func genres(of concert: Concert, infos: [String: ArtistInfo]) -> [String] {
+        artists(of: concert, infos: infos).lazy.compactMap { $0.info?.genres }.first { !$0.isEmpty } ?? []
+    }
+
+    /// The most played tracks of the artists of the concert, `perArtist` of each artist
+    public static func topTracks(of concert: Concert, infos: [String: ArtistInfo], perArtist: Int) -> [Int] {
+        artists(of: concert, infos: infos).flatMap { ($0.info?.topTracks ?? []).prefix(perArtist) }
+    }
+
     /// The picture of the first artist of the concert that has one
     public static func picture(of concert: Concert, infos: [String: ArtistInfo]) -> URL? {
         artists(of: concert, infos: infos).lazy.compactMap { $0.info?.artist?.picture }.first
@@ -195,6 +249,54 @@ public enum DeezerArtistAPI {
 
     public static func relatedURL(_ id: Int) -> URL {
         URL(string: "https://api.deezer.com/artist/\(id)/related?limit=50")!
+    }
+
+    public static func topURL(_ id: Int) -> URL {
+        URL(string: "https://api.deezer.com/artist/\(id)/top?limit=10")!
+    }
+
+    public static func albumURL(_ id: Int) -> URL {
+        URL(string: "https://api.deezer.com/album/\(id)")!
+    }
+
+    private struct Top: Decodable {
+        struct Track: Decodable {
+            struct Album: Decodable { var id: Int }
+            var id: Int
+            var album: Album?
+        }
+        var data: [Track]?
+        var error: APIError?
+    }
+
+    /// The track ids, and the album with the most of them
+    public static func parseTop(_ data: Data) throws -> (tracks: [Int], album: Int?) {
+        let top = try JSONDecoder().decode(Top.self, from: data)
+        if top.error?.code == 4 { throw QuotaError() }
+        let tracks = top.data ?? []
+        var counts: [Int: Int] = [:]
+        for track in tracks { if let album = track.album?.id { counts[album, default: 0] += 1 } }
+        // The most tracks; with the same number, the album of the most played track
+        let order = tracks.compactMap { $0.album?.id }
+        let album = counts.max { a, b in
+            a.value != b.value ? a.value < b.value : (order.firstIndex(of: a.key) ?? 0) > (order.firstIndex(of: b.key) ?? 0)
+        }?.key
+        return (tracks.map(\.id), album)
+    }
+
+    private struct Album: Decodable {
+        struct Genres: Decodable {
+            struct Genre: Decodable { var name: String }
+            var data: [Genre]?
+        }
+        var genres: Genres?
+        var error: APIError?
+    }
+
+    public static func parseGenres(_ data: Data) throws -> [String] {
+        let album = try JSONDecoder().decode(Album.self, from: data)
+        if album.error?.code == 4 { throw QuotaError() }
+        return (album.genres?.data ?? []).map(\.name)
     }
 
     private struct List: Decodable {

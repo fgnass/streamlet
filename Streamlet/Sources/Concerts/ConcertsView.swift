@@ -82,11 +82,12 @@ struct ConcertsView: View {
 
     // MARK: List
 
+    private var isRanked: Bool { matchesOnly && store.taste != nil }
+
+    /// All: the concerts in date order. For You: the concerts that the user can like, the
+    /// most likely first.
     private var concerts: [Concert] {
-        var all = store.upcomingInCity
-        if matchesOnly && store.taste != nil {
-            all = all.filter { store.matches[$0.id] != nil }
-        }
+        let all = isRanked ? store.ranked : store.visibleInCity
         let words = filter.split(separator: " ").map(String.init)
         guard !words.isEmpty else { return all }
         return all.filter { concert in
@@ -113,6 +114,18 @@ struct ConcertsView: View {
                 .font(.system(size: 13))
                 .foregroundColor(Look.secondary)
                 .frame(maxWidth: .infinity)
+            } else if isRanked {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        RankedHeader(count: concerts.count) { store.play(concerts, perArtist: 2) }
+                        ForEach(concerts) { concert in
+                            row(concert, isPlaying: playing.contains(concert.id), showsDate: true, showsMonth: true)
+                        }
+                    }
+                    .padding(.bottom, 16)
+                }
+                .ignoresSafeArea(.container, edges: .top)
+                .clipped()
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
@@ -121,11 +134,7 @@ struct ConcertsView: View {
                             Section {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { index, concert in
                                     let isFirstOfDay = index == 0 || items[index - 1].day != concert.day
-                                    ConcertRow(concert: concert,
-                                               picture: store.pictures[concert.id],
-                                               match: store.matches[concert.id],
-                                               isPlaying: playing.contains(concert.id),
-                                               showsDate: isFirstOfDay)
+                                    row(concert, isPlaying: playing.contains(concert.id), showsDate: isFirstOfDay, showsMonth: false)
                                         .padding(.top, isFirstOfDay && index > 0 ? 10 : 0)
                                 }
                             } header: {
@@ -140,6 +149,17 @@ struct ConcertsView: View {
                 .clipped()
             }
         }
+    }
+
+    private func row(_ concert: Concert, isPlaying: Bool, showsDate: Bool, showsMonth: Bool) -> some View {
+        ConcertRow(concert: concert,
+                   picture: store.pictures[concert.id],
+                   genre: store.genres[concert.id],
+                   match: store.matches[concert.id],
+                   isPlaying: isPlaying,
+                   showsDate: showsDate,
+                   showsMonth: showsMonth,
+                   play: store.canPlay(concert) ? { store.play([concert], perArtist: 5) } : nil)
     }
 
     // MARK: Footer
@@ -157,7 +177,7 @@ struct ConcertsView: View {
                 ProgressView().controlSize(.mini)
                 Text("Finding the artists in Deezer… \(done) of \(total)")
             case nil:
-                if let error = store.error {
+                if let error = store.playError ?? store.error {
                     Image(systemName: "exclamationmark.triangle").foregroundColor(Look.danger)
                     Text(error)
                 } else if let loadedAt = store.loadedAt {
@@ -167,6 +187,7 @@ struct ConcertsView: View {
             Spacer()
             Button("Read Again") { store.refresh() }
                 .buttonStyle(.plain)
+                .focusable(false)
                 .disabled(store.activity != nil)
         }
         .font(.system(size: 11))
@@ -213,19 +234,38 @@ private struct MonthHeader: View {
 private struct ConcertRow: View {
     let concert: Concert
     let picture: URL?
+    let genre: String?
     let match: ConcertMatch?
     let isPlaying: Bool
     let showsDate: Bool
+    let showsMonth: Bool
+    /// Plays the most played tracks of the artist, nil when Deezer has none
+    let play: (() -> Void)?
     @State private var isHovering = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            DayLabel(day: concert.day)
+            DayLabel(day: concert.day, showsMonth: showsMonth)
                 .opacity(showsDate ? 1 : 0)
                 .frame(width: 38)
 
             ArtistPicture(url: picture)
                 .frame(width: 52, height: 52)
+                .overlay {
+                    if let play, isHovering {
+                        Button(action: play) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.black.opacity(0.45))
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 18))
+                                    .foregroundColor(.white)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .focusable(false)
+                        .help("Play the most played tracks in Deezer")
+                    }
+                }
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -247,6 +287,16 @@ private struct ConcertRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: 8)
+            if let genre {
+                Text(genre)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(Look.secondary)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .frame(height: 20)
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+                    .fixedSize()
+            }
             if let link = concert.link, isHovering {
                 IconButton(systemName: "arrow.up.right", size: 11, isDim: true, help: "Open on byte.fm") {
                     NSWorkspace.shared.open(link)
@@ -262,6 +312,7 @@ private struct ConcertRow: View {
         .padding(.horizontal, 10)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .onTapGesture(count: 2) { play?() }
         .opacity(concert.isCanceled ? 0.45 : 1)
     }
 
@@ -278,9 +329,43 @@ private struct ConcertRow: View {
     }
 }
 
+/// Above the ranked list: how many concerts, and a button to play them all
+private struct RankedHeader: View {
+    let count: Int
+    let playAll: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("For You")
+                    .font(.system(size: 20, weight: .bold))
+                Text(count == 1 ? "1 concert, the best match first" : "\(count) concerts, the best matches first")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Look.secondary)
+            }
+            Spacer()
+            Button(action: playAll) {
+                Label("Play All", systemImage: "play.fill")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 14)
+                    .frame(height: 30)
+                    .background(Capsule().fill(Color.white))
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .help("Play two tracks of each artist in Deezer, the best match first")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
+        .padding(.bottom, 10)
+    }
+}
+
 /// "THU" over "10"
 private struct DayLabel: View {
     let day: String
+    var showsMonth = false
 
     var body: some View {
         let date = Concert.date(of: day)
@@ -293,6 +378,12 @@ private struct DayLabel: View {
             Text(date?.formatted(.dateTime.day()) ?? "")
                 .font(.system(size: 21, weight: .medium))
                 .monospacedDigit()
+            if showsMonth {
+                Text(date?.formatted(.dateTime.month(.abbreviated)) ?? "")
+                    .font(.system(size: 10, weight: .semibold))
+                    .textCase(.uppercase)
+                    .foregroundColor(Look.tertiary)
+            }
         }
     }
 }
@@ -400,6 +491,8 @@ private struct Segments: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        // No focus ring: the white segment shows the selection.
+        .focusable(false)
     }
 }
 

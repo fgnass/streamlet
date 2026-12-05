@@ -73,3 +73,56 @@ final class ConcertMatchTests: XCTestCase {
         XCTAssertThrowsError(try DeezerArtistAPI.parseSearch(Data(#"{"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}"#.utf8), name: "A"))
     }
 }
+
+final class ConcertFilterTests: XCTestCase {
+    private let date = Date(timeIntervalSince1970: 0)
+
+    private func concert(_ name: String) -> Concert {
+        Concert(id: name, name: name, day: "2027-01-01", city: "Hamburg", venue: "Knust")
+    }
+
+    private func found(_ id: Int, _ name: String, genres: [String] = ["Pop"], top: [Int] = []) -> ArtistInfo {
+        ArtistInfo(artist: DeezerArtist(id: id, name: name), topTracks: top, genres: genres, loadedAt: date)
+    }
+
+    func testReadingsAndFilmsAreNoConcerts() {
+        XCTAssertFalse(ConcertMatcher.isMusic(concert("Heinz Strunk: „Memories“ (Lesung)"), infos: [:]))
+        XCTAssertFalse(ConcertMatcher.isMusic(concert("20. British Shorts Kurzfilmfestival"), infos: [:]))
+        // Band names with such words are music.
+        XCTAssertTrue(ConcertMatcher.isMusic(concert("The Divine Comedy"), infos: [:]))
+    }
+
+    func testEventsWithoutArtistsAreHiddenOnlyAfterTheLookup() {
+        let event = concert("urban string: lametta")
+        XCTAssertTrue(ConcertMatcher.isMusic(event, infos: [:]))
+        XCTAssertFalse(ConcertMatcher.isMusic(event, infos: ["urban string lametta": ArtistInfo(artist: nil, loadedAt: date)]))
+        XCTAssertTrue(ConcertMatcher.isMusic(concert("Warhaus"), infos: ["warhaus": found(1, "Warhaus")]))
+    }
+
+    func testComedyIsNoConcert() {
+        XCTAssertFalse(ConcertMatcher.isMusic(concert("Some Comedian"), infos: ["some comedian": found(1, "Some Comedian", genres: ["Comedy"])]))
+        XCTAssertTrue(ConcertMatcher.isMusic(concert("Some Band"), infos: ["some band": found(1, "Some Band", genres: ["Comedy", "Rock"])]))
+    }
+
+    func testTopTracksAndGenres() throws {
+        let json = """
+        {"data": [{"id": 11, "album": {"id": 1}}, {"id": 12, "album": {"id": 2}}, {"id": 13, "album": {"id": 2}}, {"id": 14, "album": {"id": 1}}]}
+        """
+        let top = try DeezerArtistAPI.parseTop(Data(json.utf8))
+        XCTAssertEqual(top.tracks, [11, 12, 13, 14])
+        // Two tracks each: the album of the most played track
+        XCTAssertEqual(top.album, 1)
+        XCTAssertEqual(try DeezerArtistAPI.parseGenres(Data(#"{"genres": {"data": [{"id": 85, "name": "Alternative"}]}}"#.utf8)), ["Alternative"])
+
+        let duo = concert("Anna & Bert")
+        let infos = ["anna and bert": ArtistInfo(artist: nil, loadedAt: date), "anna": found(1, "Anna", genres: [], top: [1, 2, 3]),
+                     "bert": found(2, "Bert", genres: ["Jazz"], top: [4, 5])]
+        XCTAssertEqual(ConcertMatcher.topTracks(of: duo, infos: infos, perArtist: 2), [1, 2, 4, 5])
+        XCTAssertEqual(ConcertMatcher.genres(of: duo, infos: infos), ["Jazz"])
+    }
+
+    func testFavoritesComeBeforeSimilarArtists() {
+        XCTAssertGreaterThan(ConcertMatch.favorite(artist: "A", songs: 1, isFavorite: false).score,
+                             ConcertMatch.similar(to: ["B"], score: 500).score)
+    }
+}

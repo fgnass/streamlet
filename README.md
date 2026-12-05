@@ -87,8 +87,10 @@ compares the artist of the track that plays with these concerts on your Mac. The
 stay in `~/Library/Application Support/Streamlet`. Before you choose a city, Streamlet reads
 no concerts. When you are signed in to Deezer, Streamlet also reads your favorite songs and
 artists from deezer.com once a day, to show which concerts you can like. To find the artists
-of the concerts in your city and their related artists, it sends their names to
-api.deezer.com, without cookies. Your favorites go nowhere: Streamlet compares them on your
+of the concerts in your city, their related artists, their most played tracks and their
+genres, it sends their names to api.deezer.com, without cookies. Their pictures come from
+cdn-images.dzcdn.net. A click on play puts these tracks into Deezer's player in the open
+page, after the track that plays now. Your favorites go nowhere: Streamlet compares them on your
 Mac and keeps them in the same folder.
 
 To sign out of all services: menu bar item → right-click → Clear Website Data….
