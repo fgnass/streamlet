@@ -16,6 +16,7 @@ private enum Look {
 struct ConcertsView: View {
     @ObservedObject var store: ConcertStore
     @State private var filter = ""
+    @AppStorage("concertsMatchesOnly") private var matchesOnly = false
     @FocusState private var filterFocused: Bool
 
     var body: some View {
@@ -53,6 +54,19 @@ struct ConcertsView: View {
                 cityMenu
             }
             Spacer(minLength: 8)
+            if store.city != nil, store.taste != nil {
+                Button { matchesOnly.toggle() } label: {
+                    Label("For You", systemImage: "heart.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
+                        .foregroundColor(matchesOnly ? .black : Look.text)
+                        .background(Capsule().fill(matchesOnly ? Look.accent : Look.fill))
+                        .fixedSize()
+                }
+                .buttonStyle(.plain)
+                .help("Only concerts of artists that you like, or that Deezer finds similar to them")
+            }
             if store.city != nil {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass")
@@ -97,7 +111,10 @@ struct ConcertsView: View {
     // MARK: List
 
     private var concerts: [Concert] {
-        let all = store.upcomingInCity
+        var all = store.upcomingInCity
+        if matchesOnly && store.taste != nil {
+            all = all.filter { store.matches[$0.id] != nil }
+        }
         let words = filter.split(separator: " ").map(String.init)
         guard !words.isEmpty else { return all }
         return all.filter { concert in
@@ -113,11 +130,11 @@ struct ConcertsView: View {
             if concerts.isEmpty {
                 VStack(spacing: 8) {
                     Spacer()
-                    if store.isLoading {
+                    if store.activity == .readingConcerts {
                         ProgressView().controlSize(.small)
                         Text("Reading the concert calendar…").foregroundColor(Look.muted)
                     } else {
-                        Text(filter.isEmpty ? "No concerts in \(store.city ?? "")." : "No concerts match.")
+                        Text(filter.isEmpty && !matchesOnly ? "No concerts in \(store.city ?? "")." : "No concerts match.")
                             .foregroundColor(Look.muted)
                     }
                     Spacer()
@@ -130,7 +147,7 @@ struct ConcertsView: View {
                         ForEach(months.keys.sorted(), id: \.self) { month in
                             Section {
                                 ForEach(months[month] ?? []) { concert in
-                                    ConcertRow(concert: concert, isPlaying: playing.contains(concert.id))
+                                    ConcertRow(concert: concert, match: store.matches[concert.id], isPlaying: playing.contains(concert.id))
                                 }
                             } header: {
                                 Text(Self.monthTitle(month))
@@ -141,12 +158,15 @@ struct ConcertsView: View {
                                     .padding(.top, 14)
                                     .padding(.bottom, 6)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Look.background.opacity(0.97))
+                                    .background(Look.background)
                             }
                         }
                     }
                     .padding(.bottom, 12)
                 }
+                // The window has no title bar of its own: the list starts below the header.
+                .ignoresSafeArea(.container, edges: .top)
+                .clipped()
             }
         }
     }
@@ -160,20 +180,29 @@ struct ConcertsView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            if store.isLoading {
+            switch store.activity {
+            case .readingConcerts:
                 ProgressView().controlSize(.mini)
                 Text("Reading Byte FM…")
-            } else if let error = store.error {
-                Image(systemName: "exclamationmark.triangle").foregroundColor(Look.danger)
-                Text(error)
-            } else if let loadedAt = store.loadedAt {
-                Text("From the concert calendar of Byte FM, read \(loadedAt.formatted(.relative(presentation: .named)))")
+            case .readingTaste:
+                ProgressView().controlSize(.mini)
+                Text("Reading your Deezer favorites…")
+            case .findingArtists(let done, let total):
+                ProgressView().controlSize(.mini)
+                Text("Finding the artists in Deezer… \(done) of \(total)")
+            case nil:
+                if let error = store.error {
+                    Image(systemName: "exclamationmark.triangle").foregroundColor(Look.danger)
+                    Text(error)
+                } else if let loadedAt = store.loadedAt {
+                    Text(statusText(loadedAt))
+                }
             }
             Spacer()
             Button("Read Again") { store.refresh() }
                 .buttonStyle(.plain)
                 .foregroundColor(Look.muted)
-                .disabled(store.isLoading)
+                .disabled(store.activity != nil)
         }
         .font(.system(size: 11.5))
         .foregroundColor(Look.muted)
@@ -182,11 +211,22 @@ struct ConcertsView: View {
         .frame(height: 30)
         .background(Color.black.opacity(0.15))
     }
+
+    private func statusText(_ loadedAt: Date) -> String {
+        var text = "Byte FM, read \(loadedAt.formatted(.relative(presentation: .named)))"
+        if let taste = store.taste {
+            text += " · compared with \(taste.artists.count) artists of your Deezer favorites"
+        } else {
+            text += " · sign in to Deezer to compare with your favorites"
+        }
+        return text
+    }
 }
 
 /// One concert: the date at the left, the artist and the venue next to it.
 private struct ConcertRow: View {
     let concert: Concert
+    let match: ConcertMatch?
     let isPlaying: Bool
     @State private var isHovering = false
 
@@ -220,6 +260,9 @@ private struct ConcertRow: View {
                     .font(.system(size: 12))
                     .foregroundColor(Look.muted)
                     .lineLimit(1)
+                if let match {
+                    MatchLabel(match: match)
+                }
             }
             Spacer(minLength: 8)
             if let link = concert.link, isHovering {
@@ -275,7 +318,7 @@ private struct CityChooser: View {
                 .foregroundColor(Look.muted)
                 .multilineTextAlignment(.center)
             if store.cities.isEmpty {
-                if store.isLoading {
+                if store.activity != nil {
                     ProgressView().controlSize(.small)
                 } else {
                     Button("Read the Concert Calendar") { store.refresh() }
@@ -311,5 +354,40 @@ private struct FlowButtons: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+}
+
+/// Why the user can like a concert: "12 favorite songs" or "Similar to A, B"
+private struct MatchLabel: View {
+    let match: ConcertMatch
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: match.isFavorite ? "heart.fill" : "sparkles")
+                .font(.system(size: 10))
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+        }
+        .foregroundColor(match.isFavorite ? Look.accent : Look.text.opacity(0.8))
+        .lineLimit(1)
+        .help(help)
+    }
+
+    private var text: String { Self.text(for: match) }
+
+    static func text(for match: ConcertMatch) -> String {
+        switch match {
+        case .favorite(_, let songs, let isFavorite):
+            if songs > 0 { return songs == 1 ? "1 favorite song" : "\(songs) favorite songs" }
+            return isFavorite ? "Favorite artist" : "In your favorites"
+        case .similar(let names, _):
+            let shown = names.prefix(3).joined(separator: ", ")
+            return names.count > 3 ? "Similar to \(shown) +\(names.count - 3)" : "Similar to \(shown)"
+        }
+    }
+
+    private var help: String {
+        if case .similar(let names, _) = match { return "Deezer finds this artist related to " + names.joined(separator: ", ") }
+        return ""
     }
 }

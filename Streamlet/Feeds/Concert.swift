@@ -55,7 +55,7 @@ public struct Concert: Codable, Hashable, Identifiable {
     }
 
     /// "mit Islandman" -> "Islandman", "Abarra u. a." -> "Abarra"
-    private static func withoutFillWords(_ text: String) -> String {
+    static func withoutFillWords(_ text: String) -> String {
         text.replacingOccurrences(of: #"^\s*(mit|with|feat\.?|ft\.?|support:?|plus)\s+"#, with: "",
                                   options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: #"\s*(u\.\s*a\.|and more|uvm\.?|tba|tbc|etc\.?)\s*$"#, with: "",

@@ -85,7 +85,11 @@ Streamlet reads the concert calendar of Byte FM (byte.fm) in a hidden web view: 
 Streamlet starts or the window opens and the last reading is older than 12 hours. It
 compares the artist of the track that plays with these concerts on your Mac. The concerts
 stay in `~/Library/Application Support/Streamlet`. Before you choose a city, Streamlet reads
-no concerts.
+no concerts. When you are signed in to Deezer, Streamlet also reads your favorite songs and
+artists from deezer.com once a day, to show which concerts you can like. To find the artists
+of the concerts in your city and their related artists, it sends their names to
+api.deezer.com, without cookies. Your favorites go nowhere: Streamlet compares them on your
+Mac and keeps them in the same folder.
 
 To sign out of all services: menu bar item → right-click → Clear Website Data….
 

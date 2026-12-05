@@ -52,7 +52,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         setvbuf(stdout, nil, _IOLBF, 0)
         PreviewRenderer.runIfRequested()
         PageLoader.runIfRequested()
-        ByteFMReader.runIfRequested()
+        ConcertStore.runIfRequested()
         CastController.shared.runDebugIfRequested()
         #endif
         playerState = PlayerState()

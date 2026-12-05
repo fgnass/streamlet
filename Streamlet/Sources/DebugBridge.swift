@@ -198,7 +198,11 @@ final class DebugBridge {
             "city": store.city ?? NSNull(),
             "concerts": store.concerts.count,
             "inCity": store.upcomingInCity.count,
-            "loading": store.isLoading,
+            "activity": store.activity.map { "\($0)" } ?? NSNull(),
+            "tasteArtists": store.taste?.artists.count ?? NSNull(),
+            "matches": store.upcomingInCity.compactMap { concert in
+                store.matches[concert.id].map { "\(concert.day) \(concert.name): \($0)" }
+            },
             "error": store.error ?? NSNull(),
             "playing": store.playingConcerts.map { "\($0.day) \($0.name) · \($0.venue)" },
         ] as [String: Any])
