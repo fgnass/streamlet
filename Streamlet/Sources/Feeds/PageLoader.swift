@@ -75,6 +75,39 @@ final class PageLoader: NSObject, WKNavigationDelegate {
         throw LoadError.noTracks
     }
 
+    /// The text of a page as the generic extractor reads it, for the language model.
+    /// Also for pages that have an extractor of their own.
+    func loadText(_ url: URL) async throws -> (text: String, title: String?) {
+        guard PageRoute.route(for: url) != nil else { throw LoadError.unsupported }
+        let webView = makeWebView()
+        self.webView = webView
+        navigationError = nil
+        defer { close() }
+        webView.load(URLRequest(url: url))
+
+        let deadline = Date().addingTimeInterval(Self.timeout)
+        var best = ""
+        var settleDeadline: Date?
+        while Date() < deadline {
+            try await Task.sleep(nanoseconds: Self.pollInterval)
+            if let error = navigationError { throw LoadError.failed(error.localizedDescription) }
+            guard let page = await extract(.generic, in: webView)?.generic else { continue }
+            let text = ModelReading.text(of: page)
+            // Content that comes late: wait until the text stops growing for a moment.
+            if text.count > best.count {
+                best = text
+                settleDeadline = Date().addingTimeInterval(1.5)
+            } else if let end = settleDeadline, Date() > end {
+                break
+            } else if settleDeadline == nil {
+                settleDeadline = Date().addingTimeInterval(4)
+            }
+        }
+        guard !best.isEmpty else { throw LoadError.noTracks }
+        let title = try? await webView.evaluateJavaScript("document.title") as? String
+        return (best, PlayerState.validText(title))
+    }
+
     /// The tracks of a page in page order. The services tell the tracks of their players,
     /// a few at the same time.
     private static func candidates(of items: [GenericItem]) async -> [Candidate] {
@@ -181,15 +214,26 @@ final class PageLoader: NSObject, WKNavigationDelegate {
 #if DEBUG
 extension PageLoader {
     /// `--read-tracks <url>`: reads the tracks of a page, prints them and quits.
+    /// With `--ai`, the language model of macOS reads the page.
     static func runIfRequested() {
         let args = CommandLine.arguments
         guard let index = args.firstIndex(of: "--read-tracks"), index + 1 < args.count,
               let url = URL(string: args[index + 1]) else { return }
         let loader = PageLoader()
+        let useModel = args.contains("--ai")
         Task { @MainActor in
             let start = Date()
             do {
-                let result = try await loader.load(url)
+                let result: Result
+                if useModel {
+                    let page = try await loader.loadText(url)
+                    print("Text: \(page.text.count) characters after \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+                    let reading = try await PageModelReader.read(page.text, pageTitle: page.title)
+                    if reading.isCut { print("The time ran out.") }
+                    result = Result(pageURL: url, pageTitle: page.title, candidates: reading.candidates)
+                } else {
+                    result = try await loader.load(url)
+                }
                 print("Title: \(result.pageTitle ?? "-")")
                 for candidate in result.candidates {
                     let offset = candidate.offset.map { PlayerState.formatTime($0) + " " } ?? ""

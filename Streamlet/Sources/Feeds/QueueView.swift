@@ -13,9 +13,22 @@ final class ImportModel: ObservableObject {
     @Published var hint: String?
     /// What the right side of the window shows
     @Published var pane = QueuePane.allNew
+    /// Reading the page of the preview again with the language model of macOS
+    @Published private(set) var modelState = ModelState.idle
+
+    enum ModelState: Equatable {
+        case idle
+        /// since: when the reading started
+        case reading(since: Date)
+        case failed(String)
+        /// cut: the time ran out before the model read the whole page
+        case done(cut: Bool)
+    }
 
     private let loader = PageLoader()
     private var task: Task<Void, Never>?
+    private let modelLoader = PageLoader()
+    private var modelTask: Task<Void, Never>?
 
     var url: URL? {
         let text = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,6 +58,9 @@ final class ImportModel: ObservableObject {
             do {
                 preview = try await loader.load(url)
             } catch is CancellationError {
+            } catch PageLoader.LoadError.noTracks where Self.canReadWithModel(url) {
+                // The rules found nothing: the language model can still try.
+                preview = PageLoader.Result(pageURL: url, pageTitle: nil, candidates: [])
             } catch {
                 self.error = error.localizedDescription
             }
@@ -58,6 +74,54 @@ final class ImportModel: ObservableObject {
         task = nil
         isLoading = false
         preview = nil
+        cancelModel()
+    }
+
+    // MARK: Language model
+
+    /// Pages of players (YouTube, Spotify) have their track lists from the service:
+    /// the model cannot do better there.
+    static func canReadWithModel(_ url: URL) -> Bool {
+        guard PageModelReader.isAvailable, let route = PageRoute.route(for: url) else { return false }
+        return route.extractor != .youtube && route.extractor != .spotifyEmbed
+    }
+
+    /// Reads the page of the preview again with the language model. Its songs and albums
+    /// take the place of the ones that the rules found. Tracks with a link of a service
+    /// (from a player in the page) stay.
+    func readWithModel() {
+        guard let preview else { return }
+        cancelModel()
+        modelState = .reading(since: Date())
+        let url = preview.pageURL
+        modelTask = Task {
+            do {
+                let page = try await modelLoader.loadText(url)
+                let reading = try await PageModelReader.read(page.text, pageTitle: page.title)
+                let found = reading.candidates
+                try Task.checkCancellation()
+                guard self.preview?.pageURL == url else { return }
+                guard !found.isEmpty else {
+                    modelState = .failed(reading.isCut ? "The time ran out before the AI found tracks on this page."
+                                                       : "The AI found no tracks on this page.")
+                    return
+                }
+                let linked = self.preview?.candidates.filter { !$0.knownLinks.isEmpty } ?? []
+                self.preview?.candidates = GenericReader.merge(found + linked)
+                if self.preview?.pageTitle == nil { self.preview?.pageTitle = page.title }
+                modelState = .done(cut: reading.isCut)
+            } catch is CancellationError {
+            } catch {
+                if !Task.isCancelled { modelState = .failed(error.localizedDescription) }
+            }
+        }
+    }
+
+    func cancelModel() {
+        modelTask?.cancel()
+        modelLoader.cancel()
+        modelTask = nil
+        modelState = .idle
     }
 
     /// The tracks go into the queue or the playlist of the open service, each as soon as it
@@ -269,6 +333,10 @@ private struct PreviewList: View {
                     }
                         .listRowSeparator(.hidden)
                 }
+                if ImportModel.canReadWithModel(preview.pageURL) {
+                    ModelReadRow(model: model, isEmpty: preview.candidates.isEmpty)
+                        .listRowSeparator(.hidden)
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -307,6 +375,58 @@ private struct PreviewList: View {
                 albums > 0 ? (albums == 1 ? "1 album" : "\(albums) albums") : nil,
                 missing > 0 ? "\(missing) not on \(store.service?.name ?? "the service")" : nil]
             .compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// The offer to read the page again with the language model of macOS, at the end of the preview.
+private struct ModelReadRow: View {
+    @ObservedObject var model: ImportModel
+    /// True when the rules found nothing on the page
+    let isEmpty: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            switch model.modelState {
+            case .idle:
+                text(isEmpty
+                     ? "Streamlet found no tracks on this page. The on-device AI of your Mac can read it instead. This can take up to a minute."
+                     : "Tracks missing or wrong? The on-device AI of your Mac can read the page again. This can take up to a minute.")
+                Spacer()
+                Button { model.readWithModel() } label: { Label("Read with AI", systemImage: "sparkles") }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .focusable(false)
+            case .reading(let since):
+                ProgressView().controlSize(.small)
+                TimelineView(.periodic(from: since, by: 1)) { context in
+                    text("Reading the page with on-device AI… \(Int(context.date.timeIntervalSince(since))) s")
+                        .monospacedDigit()
+                }
+                    .help("Streamlet stops after \(Int(PageModelReader.timeLimit)) seconds and keeps what it found.")
+                Spacer()
+                Button("Stop") { model.cancelModel() }
+                    .buttonStyle(PillButtonStyle(kind: .plain))
+                    .focusable(false)
+            case .failed(let message):
+                text(message)
+                Spacer()
+                Button("Try Again") { model.readWithModel() }
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
+                    .focusable(false)
+            case .done(let cut):
+                Image(systemName: "sparkles").foregroundColor(Look.muted)
+                text(cut ? "Read with on-device AI. The time ran out before the end of the page."
+                         : "Read with the on-device AI of your Mac.")
+                Spacer()
+            }
+        }
+        .padding(.vertical, 10)
+    }
+
+    private func text(_ string: String) -> some View {
+        Text(string)
+            .font(.system(size: 12))
+            .foregroundColor(Look.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
