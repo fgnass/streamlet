@@ -22,6 +22,8 @@ import WebKit
 ///   POST /service               body: URL of a service. Opens it in the web player
 ///   GET  /feeds                 the list of imported tracks and their state
 ///   POST /show                  body: queue or playlist. Shows it in the player
+///   POST /concerts              body: a city, or empty. Opens the concerts window
+///   GET  /concerts              the city, the number of concerts and the concerts of the artist that plays now
 @MainActor
 final class DebugBridge {
     static let shared = DebugBridge()
@@ -170,6 +172,12 @@ final class DebugBridge {
         case ("POST", "/source"): return addSource(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/chooser"): return showChooser()
         case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
+        case ("POST", "/concerts"):
+            let city = String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !city.isEmpty { ConcertStore.shared.city = city }
+            app?.openConcerts()
+            return concertsState()
+        case ("GET", "/concerts"): return concertsState()
         case ("POST", "/show"):
             // body: queue or playlist. Like the items in the service menu of the import window.
             switch String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) {
@@ -180,6 +188,20 @@ final class DebugBridge {
             return .json(["ok": true])
         default: return .error("unknown request", status: 404)
         }
+    }
+
+    // MARK: Concerts
+
+    private func concertsState() -> Response {
+        let store = ConcertStore.shared
+        return .json([
+            "city": store.city ?? NSNull(),
+            "concerts": store.concerts.count,
+            "inCity": store.upcomingInCity.count,
+            "loading": store.isLoading,
+            "error": store.error ?? NSNull(),
+            "playing": store.playingConcerts.map { "\($0.day) \($0.name) · \($0.venue)" },
+        ] as [String: Any])
     }
 
     // MARK: Feeds

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import StreamletFeeds
 
 // Building blocks that the player panel, the miniplayer and the notch share.
 
@@ -214,9 +215,41 @@ struct TrackText: View {
             Text(playerState.hasTrack ? playerState.currentTrack.artist : (playerState.serviceName ?? "Choose a service"))
                 .font(.system(size: artistSize))
                 .foregroundColor(Theme.secondaryText)
+            if playerState.hasTrack {
+                ConcertHint(size: artistSize - 0.5)
+            }
         }
         .lineLimit(1)
         .truncationMode(.tail)
+    }
+}
+
+/// The next concert in the city of the user of the artist that plays now, for example
+/// "Fri, 19 Mar · Hafenklang". Nothing when the artist does not play there soon.
+struct ConcertHint: View {
+    @ObservedObject private var concerts = ConcertStore.shared
+    var size: CGFloat = 11
+
+    var body: some View {
+        if let concert = concerts.nextPlayingConcert {
+            HStack(spacing: 4) {
+                Image(systemName: "ticket.fill")
+                    .font(.system(size: size - 1))
+                Text(Self.text(for: concert, more: concerts.playingConcerts.count - 1))
+                    .font(.system(size: size, weight: .medium))
+            }
+            .foregroundColor(Palette.fallback.accentColor)
+            .padding(.top, 1)
+            .help(concerts.playingConcerts.map { "\($0.name): \($0.day) · \($0.venue)" }.joined(separator: "\n"))
+        }
+    }
+
+    static func text(for concert: Concert, more: Int) -> String {
+        var text = concert.day == ConcertStore.today ? "Today"
+            : Concert.date(of: concert.day)?.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) ?? concert.day
+        if !concert.venue.isEmpty { text += " · \(concert.venue)" }
+        if more > 0 { text += " +\(more)" }
+        return text
     }
 }
 
