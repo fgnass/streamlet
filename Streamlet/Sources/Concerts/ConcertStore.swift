@@ -2,19 +2,25 @@ import Foundation
 import StreamletFeeds
 import WebKit
 
-/// The concerts of the concert calendars and the city of the user. The player asks it
+/// The concerts of the sources and the city of the user. The sources are the concert
+/// calendar of Byte FM and any pages that the user adds, for example the programmes of venues. The player asks it
 /// whether the artist of the current track plays soon in this city. With a Deezer account,
 /// it also tells which concerts the user can like: artists of favorite songs, or artists
 /// that Deezer finds related to them.
 ///
 /// The data is read when Streamlet starts or the concerts window opens and the last
-/// reading is old. All of it is saved in Application Support.
+/// reading of a source is old. All of it is saved in Application Support.
 @MainActor
 final class ConcertStore: ObservableObject {
     static let shared = ConcertStore()
 
+    /// The concerts of all sources that are on, each concert once
     @Published private(set) var concerts: [Concert] = [] { didSet { rebuildIndex() } }
-    @Published private(set) var loadedAt: Date?
+    /// The places where Streamlet reads concerts, in order: of two sources with the same
+    /// concert, the first one gives its name and link.
+    @Published private(set) var sources: [ConcertSource] = [.byteFM]
+    /// The last reading of each source, by source id
+    @Published private(set) var readings: [String: SourceReading] = [:]
     @Published private(set) var error: String?
     /// The city of the user, nil until the user selects one
     @Published var city: String? {
@@ -44,11 +50,14 @@ final class ConcertStore: ObservableObject {
     @Published private(set) var hidden: Set<String> = []
     /// What went wrong when the tracks of a concert should play
     @Published var playError: String?
+    /// The sheet of the sources is open in the concerts window
+    @Published var showsSources = false
     /// What Streamlet does now, for the status line
     @Published private(set) var activity: Activity?
 
     enum Activity: Equatable {
-        case readingConcerts
+        /// done of total pieces, for a source that the language model reads
+        case readingSource(id: String, name: String, done: Int, total: Int)
         case readingTaste
         /// done of total names of artists
         case findingArtists(done: Int, total: Int)
@@ -66,10 +75,33 @@ final class ConcertStore: ObservableObject {
     private var infos: [String: ArtistInfo] = [:]
     private var task: Task<Void, Never>?
 
+    /// What Streamlet read from a source
+    struct SourceReading: Codable, Equatable {
+        var concerts: [Concert] = []
+        var loadedAt: Date?
+        var error: String?
+        /// schema.org data or the language model, for pages
+        var method: String?
+        /// The time ran out before the model read the whole page: the next reading goes on.
+        var isCut = false
+        /// What the language model read, by entry of the page
+        var cache: ConcertModelReader.Cache?
+    }
+
+    private struct SavedSources: Codable {
+        var sources: [ConcertSource]
+        var readings: [String: SourceReading]
+    }
+
+    /// Before the sources: the concerts of Byte FM
     private struct SavedConcerts: Codable {
         var concerts: [Concert]
         var loadedAt: Date
     }
+
+    /// The language model reads one page this long at one time. A page with more entries
+    /// gets the rest at the next reading: what the model read stays.
+    static let modelTimeLimit: TimeInterval = 10 * 60
 
     init(directory: URL? = nil) {
         self.directory = directory ?? FileManager.default
@@ -77,10 +109,13 @@ final class ConcertStore: ObservableObject {
             .appendingPathComponent("Streamlet", isDirectory: true)
         // Without the observer: it would read the concerts before the saved data is there.
         _city = Published(initialValue: UserDefaults.standard.string(forKey: Self.cityKey))
-        if let saved: SavedConcerts = load("concerts.json") {
-            concerts = saved.concerts
-            loadedAt = saved.loadedAt
+        if let saved: SavedSources = load("concert-sources.json") {
+            sources = saved.sources
+            readings = saved.readings
+        } else if let saved: SavedConcerts = load("concerts.json") {
+            readings[ConcertSource.byteFM.id] = SourceReading(concerts: saved.concerts, loadedAt: saved.loadedAt, method: "adapter")
         }
+        concerts = mergedConcerts()
         taste = load("taste.json")
         infos = load("concert-artists.json") ?? [:]
         rebuildIndex()
@@ -92,6 +127,57 @@ final class ConcertStore: ObservableObject {
     }
 
     static var today: String { Concert.dayString(Date()) }
+
+    /// The concerts of the sources that are on, each concert once
+    private func mergedConcerts() -> [Concert] {
+        ConcertMerge.merged(sources.filter(\.isEnabled).map { readings[$0.id]?.concerts ?? [] })
+    }
+
+    /// The last time that Streamlet read a source
+    var loadedAt: Date? {
+        sources.filter(\.isEnabled).compactMap { readings[$0.id]?.loadedAt }.max()
+    }
+
+    // MARK: Sources
+
+    /// Adds a page that lists concerts in a city, and reads it. Returns why it cannot.
+    func addSource(_ text: String, name: String, city: String) -> String? {
+        guard let url = ConcertSource.pageURL(from: text) else { return "This is not the address of a web page." }
+        if sources.contains(where: { $0.url == url }) { return "This page is in the list." }
+        let city = city.trimmingCharacters(in: .whitespaces)
+        guard !city.isEmpty else { return "Give the city of the concerts." }
+        var source = ConcertSource(url: url, name: "", city: city)
+        let name = name.trimmingCharacters(in: .whitespaces)
+        source.name = name.isEmpty ? source.host : name
+        sources.append(source)
+        saveSources()
+        run(sources: [source.id], taste: false)
+        return nil
+    }
+
+    func removeSource(_ id: String) {
+        guard id != ConcertSource.byteFM.id else { return }
+        sources.removeAll { $0.id == id }
+        readings[id] = nil
+        sourcesChanged()
+    }
+
+    func setEnabled(_ id: String, _ isEnabled: Bool) {
+        guard let index = sources.firstIndex(where: { $0.id == id }) else { return }
+        sources[index].isEnabled = isEnabled
+        sourcesChanged()
+        if isEnabled { refreshIfStale() }
+    }
+
+    private func sourcesChanged() {
+        saveSources()
+        concerts = mergedConcerts()
+        updateMatches()
+    }
+
+    private func saveSources() {
+        save(SavedSources(sources: sources, readings: readings), as: "concert-sources.json")
+    }
 
     /// The next concert in the city of the artist that plays now
     var nextPlayingConcert: Concert? { playingConcerts.first }
@@ -168,39 +254,46 @@ final class ConcertStore: ObservableObject {
 
     // MARK: Reading
 
-    /// Reads what is old: the concerts, the favorites of the user, the artists of the city.
+    /// Reads what is old: the sources, the favorites of the user, the artists of the city.
     func refreshIfStale(now: Date = Date()) {
-        let concertsOld = loadedAt.map { now.timeIntervalSince($0) > Self.maxAge } ?? true
+        let old = sources.filter { source in
+            guard source.isEnabled else { return false }
+            guard let reading = readings[source.id], let loadedAt = reading.loadedAt else { return true }
+            return reading.isCut || now.timeIntervalSince(loadedAt) > Self.maxAge
+        }
         let tasteOld = taste.map { now.timeIntervalSince($0.loadedAt) > Self.tasteMaxAge } ?? true
-        run(concerts: concertsOld, taste: tasteOld)
+        run(sources: Set(old.map(\.id)), taste: tasteOld)
     }
 
     /// Reads all again. What Deezer knows about the artists stays until it is old.
     func refresh() {
-        run(concerts: true, taste: true)
+        run(sources: Set(sources.filter(\.isEnabled).map(\.id)), taste: true)
     }
 
-    private func run(concerts readConcerts: Bool, taste readTaste: Bool) {
-        guard task == nil else { return }
+    /// Sources to read when the running reading ends
+    private var pendingSources = Set<String>()
+
+    private func run(sources ids: Set<String>, taste readTaste: Bool) {
+        guard task == nil else {
+            pendingSources.formUnion(ids)
+            return
+        }
         task = Task { [weak self] in
-            await self?.work(readConcerts: readConcerts, readTaste: readTaste)
+            await self?.work(sources: ids, readTaste: readTaste)
             self?.activity = nil
             self?.task = nil
+            if let self, !self.pendingSources.isEmpty {
+                let next = self.pendingSources
+                self.pendingSources = []
+                self.run(sources: next, taste: false)
+            }
         }
     }
 
-    private func work(readConcerts: Bool, readTaste: Bool) async {
+    private func work(sources ids: Set<String>, readTaste: Bool) async {
         error = nil
-        if readConcerts || concerts.isEmpty {
-            activity = .readingConcerts
-            do {
-                concerts = try ByteFMConcerts.parse(try await ByteFMReader.read())
-                loadedAt = Date()
-                save(SavedConcerts(concerts: concerts, loadedAt: loadedAt!), as: "concerts.json")
-            } catch {
-                self.error = error.localizedDescription
-                return
-            }
+        for source in sources where ids.contains(source.id) && source.isEnabled {
+            await read(source)
         }
         guard city != nil else { return }
         // Without a Deezer account there is nothing to compare, but the pictures of the
@@ -218,6 +311,46 @@ final class ConcertStore: ObservableObject {
         }
         updateMatches()
         await findArtists()
+        updateMatches()
+    }
+
+    /// Reads one source and keeps what it read, or why it cannot.
+    private func read(_ source: ConcertSource) async {
+        activity = .readingSource(id: source.id, name: source.name, done: 0, total: 0)
+        var reading = readings[source.id] ?? SourceReading()
+        do {
+            switch source.kind {
+            case .byteFM:
+                reading.concerts = try ByteFMConcerts.parse(try await ByteFMReader.read())
+                reading.method = "adapter"
+                reading.isCut = false
+            case .page:
+                let result = try await ConcertPageReader.read(
+                    source.url, city: source.city, venue: source.name == source.host ? nil : source.name,
+                    timeLimit: Self.modelTimeLimit,
+                    cache: reading.cache ?? [:]
+                ) { [weak self] done, total in
+                    self?.activity = .readingSource(id: source.id, name: source.name, done: done, total: total)
+                }
+                reading.concerts = result.concerts
+                reading.method = result.method.rawValue
+                reading.isCut = result.isCut
+                reading.cache = result.cache.isEmpty ? nil : result.cache
+            }
+            reading.loadedAt = Date()
+            reading.error = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            // The concerts of the last reading stay.
+            reading.error = error.localizedDescription
+            reading.loadedAt = Date()
+        }
+        // The user can remove the source while Streamlet reads it.
+        guard sources.contains(where: { $0.id == source.id }) else { return }
+        readings[source.id] = reading
+        saveSources()
+        concerts = mergedConcerts()
         updateMatches()
     }
 

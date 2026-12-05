@@ -4,7 +4,7 @@ import Foundation
 /// checking the dates and kinds it gives, and making concerts of them.
 public enum ConcertReading {
     /// What the model reads from one entry of a listing
-    public struct Entry: Hashable {
+    public struct Entry: Codable, Hashable {
         /// "yyyy-MM-dd", as the model gives it
         public var date: String
         /// The performers, separated by commas
@@ -31,9 +31,10 @@ public enum ConcertReading {
     ///   - source: a short id of the page, for the ids of the concerts
     ///   - city: the city of the page
     ///   - venue: the venue for entries that name none, for example the site name
+    ///   - keepsVenue: the venue for all entries: a page of one venue names its rooms.
     ///   - today: "yyyy-MM-dd"
     public static func concerts(from entries: [Entry], source: String, city: String, venue: String,
-                                today: String, link: URL? = nil) -> [Concert] {
+                                today: String, link: URL? = nil, keepsVenue: Bool = false) -> [Concert] {
         var seen = Set<String>()
         var result: [Concert] = []
         let labels = labels(in: entries)
@@ -42,16 +43,32 @@ public enum ConcertReading {
                   let day = validDay(iso, today: today) else { continue }
             let artists = entry.artists.split(separator: ",").map { readable(clean(String($0))) }
                 .filter { !$0.isEmpty }.joined(separator: ", ")
-            let title = labels.contains(Normalizer.key(entry.title)) ? "" : clean(entry.title)
+            let title = labels.contains(Normalizer.key(entry.title)) || !isEventName(entry.title, artists: artists)
+                ? "" : clean(entry.title)
             guard !artists.isEmpty, artists.count <= 300, title.count <= 300 else { continue }
             // "Title (mit A, B)" keeps the performers in the name, as Byte FM does.
             let name = title.isEmpty || Normalizer.key(title) == Normalizer.key(artists) ? artists : "\(title) (mit \(artists))"
-            let place = clean(entry.venue).isEmpty ? venue : clean(entry.venue)
+            let place = keepsVenue || clean(entry.venue).isEmpty ? venue : clean(entry.venue)
             let id = "\(source)-\(day)-\(Normalizer.key(name).prefix(60))"
             guard seen.insert(id).inserted else { continue }
             result.append(Concert(id: id, name: name, day: day, city: city, venue: place, link: link))
         }
         return result.sorted { $0.day < $1.day }
+    }
+
+    /// A title is the name of an event, a festival or a series, for example, and not one of
+    /// the other texts that the model takes for it: the performers again, with a status
+    /// ("NAME – sold out"), a tour, the presenters, a genre list, or the day of the week.
+    static func isEventName(_ title: String, artists: String) -> Bool {
+        let key = Normalizer.key(title)
+        guard key.replacingOccurrences(of: " ", with: "").count > 3 else { return false }
+        for artist in artists.split(separator: ",") {
+            let artistKey = Normalizer.key(String(artist))
+            if artistKey.count >= 3, " \(key) ".contains(" \(artistKey) ") { return false }
+        }
+        if title.contains("|") { return false }
+        return title.range(of: #"\w*tour\b|präsentier|presents?\b|presented|support|special guests?"#,
+                           options: [.regularExpression, .caseInsensitive]) == nil
     }
 
     /// Titles that many entries with other performers share are labels of the page, such as

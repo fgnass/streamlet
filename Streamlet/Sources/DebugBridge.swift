@@ -178,6 +178,18 @@ final class DebugBridge {
             app?.openConcerts()
             return concertsState()
         case ("GET", "/concerts"): return concertsState()
+        case ("POST", "/concerts/refresh"):
+            ConcertStore.shared.refresh()
+            return concertsState()
+        case ("POST", "/concerts/sources/show"):
+            ConcertStore.shared.showsSources = String(decoding: request.body, as: UTF8.self) != "hide"
+            return .json(["ok": true])
+        case ("POST", "/concerts/sources"):
+            // body: "address|name|city"
+            let parts = String(decoding: request.body, as: UTF8.self).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3 else { return .error("need address|name|city") }
+            if let error = ConcertStore.shared.addSource(parts[0], name: parts[1], city: parts[2]) { return .error(error) }
+            return concertsState()
         case ("POST", "/concerts/play"):
             // body: a part of the name of a concert in the city
             let name = String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -216,6 +228,10 @@ final class DebugBridge {
             },
             "error": store.error ?? NSNull(),
             "playing": store.playingConcerts.map { "\($0.day) \($0.name) · \($0.venue)" },
+            "sources": store.sources.map { source in
+                let reading = store.readings[source.id]
+                return "\(source.name) (\(source.city)) on: \(source.isEnabled) concerts: \(reading?.concerts.count ?? 0) method: \(reading?.method ?? "-") cut: \(reading?.isCut ?? false) error: \(reading?.error ?? "-")"
+            },
         ] as [String: Any])
     }
 

@@ -159,3 +159,28 @@ final class ConcertNameAlignmentTests: XCTestCase {
                        ["J. Bernardt", "Gisbert Zu Knyphausen", "Harbour Rebels, CRIM"])
     }
 }
+
+final class ConcertVenueTests: XCTestCase {
+    func testTheNameOfTheVenueStays() {
+        let entries = [ConcertReading.Entry(date: "2027-01-23", artists: "Get Jealous", venue: "Saal")]
+        let named = ConcertReading.concerts(from: entries, source: "x", city: "Hamburg", venue: "Uebel & Gefährlich",
+                                            today: "2026-12-05", keepsVenue: true)
+        XCTAssertEqual(named.map(\.venue), ["Uebel & Gefährlich"])
+        let promoter = ConcertReading.concerts(from: entries, source: "x", city: "Hamburg", venue: "promoter.de",
+                                               today: "2026-12-05")
+        XCTAssertEqual(promoter.map(\.venue), ["Saal"])
+    }
+}
+
+final class ConcertTitleTests: XCTestCase {
+    func testEventNames() {
+        XCTAssertTrue(ConcertReading.isEventName("Feel.Jazz Festival", artists: "Robine, Salomea"))
+        XCTAssertTrue(ConcertReading.isEventName("Groove City Fest", artists: "Peki Momés"))
+        XCTAssertFalse(ConcertReading.isEventName("FRITTENBUDE – AUSVERKAUFT", artists: "Frittenbude"))
+        XCTAssertFalse(ConcertReading.isEventName("Kind Of Tour", artists: "Blush Always"))
+        XCTAssertFalse(ConcertReading.isEventName("Rain & Rust Tour 2027", artists: "Donkey Kid"))
+        XCTAssertFalse(ConcertReading.isEventName("Indierock, Alternative | Support: LIIEK", artists: "The Tubs"))
+        XCTAssertFalse(ConcertReading.isEventName("Musikexpress & ByteFM präsentieren", artists: "Bernd Begemann"))
+        XCTAssertFalse(ConcertReading.isEventName("SO", artists: "Soyuz"))
+    }
+}

@@ -3,7 +3,7 @@ import StreamletFeeds
 import SwiftUI
 
 /// Black and white, like the import window. The pictures of the artists bring the color.
-private enum Look {
+enum ConcertsLook {
     static let background = Theme.panel
     static let text = Theme.text
     static let secondary = Theme.text.opacity(0.62)
@@ -13,6 +13,8 @@ private enum Look {
     static let hairline = Color.white.opacity(0.07)
     static let danger = Color(red: 1.0, green: 0.604, blue: 0.561)
 }
+
+private typealias Look = ConcertsLook
 
 /// The coming concerts in the city of the user, in date order.
 struct ConcertsView: View {
@@ -43,6 +45,9 @@ struct ConcertsView: View {
         .tint(.white)
         .frame(minWidth: 560, minHeight: 420)
         .onAppear { store.refreshIfStale() }
+        .sheet(isPresented: $store.showsSources) {
+            ConcertSourcesView(store: store) { store.showsSources = false }
+        }
     }
 
     // MARK: Header
@@ -103,9 +108,9 @@ struct ConcertsView: View {
             if concerts.isEmpty {
                 VStack(spacing: 10) {
                     Spacer()
-                    if store.activity == .readingConcerts {
+                    if case .readingSource = store.activity {
                         ProgressView().controlSize(.small)
-                        Text("Reading the concert calendar…")
+                        Text("Reading the concert sources…")
                     } else {
                         Text(filter.isEmpty && !matchesOnly ? "No concerts in \(store.city ?? "")." : "No concerts match.")
                     }
@@ -167,9 +172,9 @@ struct ConcertsView: View {
     private var footer: some View {
         HStack(spacing: 7) {
             switch store.activity {
-            case .readingConcerts:
+            case .readingSource(_, let name, let done, let total):
                 ProgressView().controlSize(.mini)
-                Text("Reading Byte FM…")
+                Text(total > 0 ? "Reading \(name)… \(done) of \(total)" : "Reading \(name)…")
             case .readingTaste:
                 ProgressView().controlSize(.mini)
                 Text("Reading your Deezer favorites…")
@@ -185,6 +190,9 @@ struct ConcertsView: View {
                 }
             }
             Spacer()
+            Button("Sources…") { store.showsSources = true }
+                .buttonStyle(.plain)
+                .focusable(false)
             Button("Read Again") { store.refresh() }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -199,7 +207,11 @@ struct ConcertsView: View {
     }
 
     private func statusText(_ loadedAt: Date) -> String {
-        var text = "Byte FM · read \(loadedAt.formatted(.relative(presentation: .named)))"
+        let sources = store.sources.filter(\.isEnabled)
+        var text = sources.count == 1 ? sources[0].name : "\(sources.count) sources"
+        text += " · read \(loadedAt.formatted(.relative(presentation: .named)))"
+        let failed = sources.filter { store.readings[$0.id]?.error != nil }.count
+        if failed > 0 { text += failed == 1 ? " · 1 source failed" : " · \(failed) sources failed" }
         if store.taste == nil { text += " · sign in to Deezer to see which concerts you can like" }
         return text
     }
@@ -298,7 +310,7 @@ private struct ConcertRow: View {
                     .fixedSize()
             }
             if let link = concert.link, isHovering {
-                IconButton(systemName: "arrow.up.right", size: 11, isDim: true, help: "Open on byte.fm") {
+                IconButton(systemName: "arrow.up.right", size: 11, isDim: true, help: "Open on \(link.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "the web")") {
                     NSWorkspace.shared.open(link)
                 }
             }
