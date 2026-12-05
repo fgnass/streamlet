@@ -16,6 +16,14 @@ final class ConcertMatchTests: XCTestCase {
                        [["Acid Fest 2027"], ["Islandman"], ["Kalle & Aldi", "Kalle", "Aldi"], ["Howtokope."]])
     }
 
+    func testTitleAndLineup() {
+        let fest = concert("Acid Fest 2027 (mit Islandman, Abarra u. a.)")
+        XCTAssertEqual(fest.title, "Acid Fest 2027")
+        XCTAssertEqual(fest.lineup, "Islandman, Abarra u. a.")
+        XCTAssertEqual(concert("Agnes Obel").title, "Agnes Obel")
+        XCTAssertNil(concert("Agnes Obel").lineup)
+    }
+
     func testTheWholeNameComesBeforeItsParts() {
         let duo = concert("Charlotte Adigéry & Bolis Pupul")
         let known = ["charlotte adigery and bolis pupul": ArtistInfo(artist: DeezerArtist(id: 1, name: "Charlotte Adigéry & Bolis Pupul"), loadedAt: date),
@@ -54,10 +62,13 @@ final class ConcertMatchTests: XCTestCase {
     func testSearchTakesOnlyTheExactName() throws {
         let json = """
         {"data": [{"id": 1, "name": "Archive Tapes", "nb_fan": 900},
-                  {"id": 2, "name": "Archive", "nb_fan": 300000},
+                  {"id": 2, "name": "Archive", "nb_fan": 300000,
+                   "picture_medium": "https://cdn-images.dzcdn.net/images/artist/abc/250x250-000000-80-0-0.jpg"},
                   {"id": 3, "name": "ARCHIVE", "nb_fan": 12}], "total": 3}
         """
-        XCTAssertEqual(try DeezerArtistAPI.parseSearch(Data(json.utf8), name: "Archive"), DeezerArtist(id: 2, name: "Archive"))
+        XCTAssertEqual(try DeezerArtistAPI.parseSearch(Data(json.utf8), name: "Archive"),
+                       DeezerArtist(id: 2, name: "Archive", picture: URL(string: "https://cdn-images.dzcdn.net/images/artist/abc/250x250-000000-80-0-0.jpg")))
+        XCTAssertNil(DeezerArtistAPI.picture("https://cdn-images.dzcdn.net/images/artist//250x250-000000-80-0-0.jpg"))
         XCTAssertNil(try DeezerArtistAPI.parseSearch(Data(json.utf8), name: "Arch"))
         XCTAssertThrowsError(try DeezerArtistAPI.parseSearch(Data(#"{"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}"#.utf8), name: "A"))
     }

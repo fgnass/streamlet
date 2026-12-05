@@ -2,13 +2,15 @@ import AppKit
 import StreamletFeeds
 import SwiftUI
 
+/// Black and white, like the import window. The pictures of the artists bring the color.
 private enum Look {
     static let background = Theme.panel
     static let text = Theme.text
-    static let muted = Theme.secondaryText
+    static let secondary = Theme.text.opacity(0.62)
+    static let tertiary = Theme.text.opacity(0.42)
     static let fill = Color.white.opacity(0.08)
-    static let hover = Color.white.opacity(0.05)
-    static let accent = Palette.fallback.accentColor
+    static let hover = Color.white.opacity(0.045)
+    static let hairline = Color.white.opacity(0.07)
     static let danger = Color(red: 1.0, green: 0.604, blue: 0.561)
 }
 
@@ -17,7 +19,6 @@ struct ConcertsView: View {
     @ObservedObject var store: ConcertStore
     @State private var filter = ""
     @AppStorage("concertsMatchesOnly") private var matchesOnly = false
-    @FocusState private var filterFocused: Bool
 
     var body: some View {
         ZStack {
@@ -25,9 +26,9 @@ struct ConcertsView: View {
             VStack(spacing: 0) {
                 header
                     .padding(.leading, 84)
-                    .padding(.trailing, 16)
+                    .padding(.trailing, 14)
                     .frame(height: 52)
-                Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
+                Rectangle().fill(Look.hairline).frame(height: 1)
                 if store.city == nil {
                     CityChooser(store: store)
                 } else {
@@ -39,15 +40,15 @@ struct ConcertsView: View {
         }
         .foregroundColor(Look.text)
         .environment(\.colorScheme, .dark)
-        .tint(Look.accent)
-        .frame(minWidth: 520, minHeight: 400)
+        .tint(.white)
+        .frame(minWidth: 560, minHeight: 420)
         .onAppear { store.refreshIfStale() }
     }
 
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             Text("Concerts")
                 .font(.system(size: 15, weight: .semibold))
             if store.city != nil {
@@ -55,38 +56,10 @@ struct ConcertsView: View {
             }
             Spacer(minLength: 8)
             if store.city != nil, store.taste != nil {
-                Button { matchesOnly.toggle() } label: {
-                    Label("For You", systemImage: "heart.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 11)
-                        .frame(height: 28)
-                        .foregroundColor(matchesOnly ? .black : Look.text)
-                        .background(Capsule().fill(matchesOnly ? Look.accent : Look.fill))
-                        .fixedSize()
-                }
-                .buttonStyle(.plain)
-                .help("Only concerts of artists that you like, or that Deezer finds similar to them")
+                Segments(selection: $matchesOnly)
             }
             if store.city != nil {
-                HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Look.muted)
-                    TextField("Filter", text: $filter,
-                              prompt: Text("Artist or venue").foregroundColor(Look.text.opacity(0.45)))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
-                        .focused($filterFocused)
-                    if !filter.isEmpty {
-                        Button { filter = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundColor(Look.muted)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 11)
-                .frame(width: 200, height: 28)
-                .background(Capsule().fill(Look.fill))
+                SearchField(text: $filter)
             }
         }
     }
@@ -94,16 +67,15 @@ struct ConcertsView: View {
     private var cityMenu: some View {
         Menu {
             ForEach(store.cities.prefix(40), id: \.name) { city in
-                Button("\(city.name) (\(city.count))") { store.city = city.name }
+                Button("\(city.name)  \(city.count)") { store.city = city.name }
             }
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "mappin.and.ellipse")
-                Text(store.city ?? "")
-            }
-            .font(.system(size: 12.5, weight: .medium))
+            Text(store.city ?? "")
+                .font(.system(size: 15, weight: .regular))
+                .foregroundColor(Look.secondary)
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
         .fixedSize()
         .help("Your city")
     }
@@ -128,41 +100,40 @@ struct ConcertsView: View {
         let playing = Set(store.playingConcerts.map(\.id))
         return Group {
             if concerts.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     Spacer()
                     if store.activity == .readingConcerts {
                         ProgressView().controlSize(.small)
-                        Text("Reading the concert calendar…").foregroundColor(Look.muted)
+                        Text("Reading the concert calendar…")
                     } else {
                         Text(filter.isEmpty && !matchesOnly ? "No concerts in \(store.city ?? "")." : "No concerts match.")
-                            .foregroundColor(Look.muted)
                     }
                     Spacer()
                 }
                 .font(.system(size: 13))
+                .foregroundColor(Look.secondary)
                 .frame(maxWidth: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                         ForEach(months.keys.sorted(), id: \.self) { month in
+                            let items = months[month] ?? []
                             Section {
-                                ForEach(months[month] ?? []) { concert in
-                                    ConcertRow(concert: concert, match: store.matches[concert.id], isPlaying: playing.contains(concert.id))
+                                ForEach(Array(items.enumerated()), id: \.element.id) { index, concert in
+                                    let isFirstOfDay = index == 0 || items[index - 1].day != concert.day
+                                    ConcertRow(concert: concert,
+                                               picture: store.pictures[concert.id],
+                                               match: store.matches[concert.id],
+                                               isPlaying: playing.contains(concert.id),
+                                               showsDate: isFirstOfDay)
+                                        .padding(.top, isFirstOfDay && index > 0 ? 10 : 0)
                                 }
                             } header: {
-                                Text(Self.monthTitle(month))
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Look.muted)
-                                    .textCase(.uppercase)
-                                    .padding(.horizontal, 20)
-                                    .padding(.top, 14)
-                                    .padding(.bottom, 6)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Look.background)
+                                MonthHeader(month: month)
                             }
                         }
                     }
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 16)
                 }
                 // The window has no title bar of its own: the list starts below the header.
                 .ignoresSafeArea(.container, edges: .top)
@@ -171,15 +142,10 @@ struct ConcertsView: View {
         }
     }
 
-    private static func monthTitle(_ month: String) -> String {
-        guard let date = Concert.date(of: month + "-01") else { return month }
-        return date.formatted(.dateTime.month(.wide).year())
-    }
-
     // MARK: Footer
 
     private var footer: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             switch store.activity {
             case .readingConcerts:
                 ProgressView().controlSize(.mini)
@@ -201,69 +167,85 @@ struct ConcertsView: View {
             Spacer()
             Button("Read Again") { store.refresh() }
                 .buttonStyle(.plain)
-                .foregroundColor(Look.muted)
                 .disabled(store.activity != nil)
         }
-        .font(.system(size: 11.5))
-        .foregroundColor(Look.muted)
+        .font(.system(size: 11))
+        .foregroundColor(Look.tertiary)
         .lineLimit(1)
         .padding(.horizontal, 16)
-        .frame(height: 30)
-        .background(Color.black.opacity(0.15))
+        .frame(height: 28)
+        .overlay(alignment: .top) { Rectangle().fill(Look.hairline).frame(height: 1) }
     }
 
     private func statusText(_ loadedAt: Date) -> String {
-        var text = "Byte FM, read \(loadedAt.formatted(.relative(presentation: .named)))"
-        if let taste = store.taste {
-            text += " · compared with \(taste.artists.count) artists of your Deezer favorites"
-        } else {
-            text += " · sign in to Deezer to compare with your favorites"
-        }
+        var text = "Byte FM · read \(loadedAt.formatted(.relative(presentation: .named)))"
+        if store.taste == nil { text += " · sign in to Deezer to see which concerts you can like" }
         return text
     }
 }
 
-/// One concert: the date at the left, the artist and the venue next to it.
+// MARK: - Parts
+
+private struct MonthHeader: View {
+    let month: String
+
+    var body: some View {
+        let date = Concert.date(of: month + "-01")
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(date?.formatted(.dateTime.month(.wide)) ?? month)
+                .font(.system(size: 20, weight: .bold))
+            if let date, Calendar.current.component(.year, from: date) != Calendar.current.component(.year, from: Date()) {
+                Text(date.formatted(.dateTime.year()))
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundColor(Look.tertiary)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Look.background)
+    }
+}
+
+/// One concert: the day at the left (only for the first concert of the day), the picture
+/// of the artist, then the name, the venue and why the user can like it.
 private struct ConcertRow: View {
     let concert: Concert
+    let picture: URL?
     let match: ConcertMatch?
     let isPlaying: Bool
+    let showsDate: Bool
     @State private var isHovering = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(weekday)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(isToday ? Look.accent : Look.muted)
-                    .textCase(.uppercase)
-                Text(dayAndMonth)
-                    .font(.system(size: 13, weight: .semibold))
-                    .monospacedDigit()
-            }
-            .frame(width: 62, alignment: .leading)
+            DayLabel(day: concert.day)
+                .opacity(showsDate ? 1 : 0)
+                .frame(width: 38)
 
-            VStack(alignment: .leading, spacing: 2) {
+            ArtistPicture(url: picture)
+                .frame(width: 52, height: 52)
+
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(concert.name)
-                        .font(.system(size: 13.5, weight: .semibold))
+                    Text(concert.title)
+                        .font(.system(size: 14.5, weight: .semibold))
                         .strikethrough(concert.isCanceled)
-                        .lineLimit(1)
                     if isPlaying {
-                        Label("Playing now", systemImage: "waveform")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(Look.accent)
-                            .labelStyle(.titleAndIcon)
+                        Image(systemName: "waveform")
+                            .font(.system(size: 11, weight: .semibold))
+                            .help("You listen to this artist now")
                     }
                 }
-                Text(venueText)
-                    .font(.system(size: 12))
-                    .foregroundColor(Look.muted)
-                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Look.secondary)
                 if let match {
                     MatchLabel(match: match)
                 }
             }
+            .lineLimit(1)
             Spacer(minLength: 8)
             if let link = concert.link, isHovering {
                 IconButton(systemName: "arrow.up.right", size: 11, isDim: true, help: "Open on byte.fm") {
@@ -271,33 +253,177 @@ private struct ConcertRow: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 7)
-        .background(isPlaying ? Look.accent.opacity(0.12) : (isHovering ? Look.hover : .clear))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isPlaying ? Color.white.opacity(0.07) : (isHovering ? Look.hover : .clear))
+        )
+        .padding(.horizontal, 10)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .opacity(concert.isCanceled ? 0.5 : 1)
+        .opacity(concert.isCanceled ? 0.45 : 1)
     }
 
-    private var date: Date? { Concert.date(of: concert.day) }
-    private var isToday: Bool { concert.day == ConcertStore.today }
-
-    private var weekday: String {
-        if isToday { return "Today" }
-        return date?.formatted(.dateTime.weekday(.abbreviated)) ?? ""
-    }
-
-    private var dayAndMonth: String {
-        date?.formatted(.dateTime.day().month(.abbreviated)) ?? concert.day
-    }
-
-    private var venueText: String {
-        var text = concert.venue
+    /// "Islandman, Abarra u. a. · Knust · until 13 Feb"
+    private var subtitle: String {
+        var parts: [String] = []
+        if let lineup = concert.lineup { parts.append(lineup) }
+        if !concert.venue.isEmpty { parts.append(concert.venue) }
         if let lastDay = concert.lastDay, let end = Concert.date(of: lastDay) {
-            text += " · until \(end.formatted(.dateTime.day().month(.abbreviated)))"
+            parts.append("until \(end.formatted(.dateTime.day().month(.abbreviated)))")
         }
-        if concert.isCanceled { text += " · Canceled" }
-        return text
+        if concert.isCanceled { parts.append("Canceled") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// "THU" over "10"
+private struct DayLabel: View {
+    let day: String
+
+    var body: some View {
+        let date = Concert.date(of: day)
+        let isToday = day == ConcertStore.today
+        VStack(spacing: 0) {
+            Text(isToday ? "Today" : date?.formatted(.dateTime.weekday(.abbreviated)) ?? "")
+                .font(.system(size: 10, weight: .semibold))
+                .textCase(.uppercase)
+                .foregroundColor(isToday ? Look.text : Look.tertiary)
+            Text(date?.formatted(.dateTime.day()) ?? "")
+                .font(.system(size: 21, weight: .medium))
+                .monospacedDigit()
+        }
+    }
+}
+
+/// Why the user can like a concert: "4 of your favorite songs" or "Similar to Sault, Monophonics"
+private struct MatchLabel: View {
+    let match: ConcertMatch
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: match.isFavorite ? "heart.fill" : "arrow.triangle.branch")
+                .font(.system(size: 9.5, weight: .semibold))
+            Text(text)
+                .font(.system(size: 11.5, weight: .medium))
+        }
+        .foregroundColor(match.isFavorite ? Look.text.opacity(0.9) : Look.tertiary)
+        .help(help)
+    }
+
+    private var text: String {
+        switch match {
+        case .favorite(_, let songs, let isFavorite):
+            if songs > 0 { return songs == 1 ? "1 of your favorite songs" : "\(songs) of your favorite songs" }
+            return isFavorite ? "One of your favorite artists" : "In your favorites"
+        case .similar(let names, _):
+            return "Similar to " + names.prefix(2).joined(separator: ", ")
+        }
+    }
+
+    private var help: String {
+        if case .similar(let names, _) = match { return "Deezer finds this artist related to " + names.joined(separator: ", ") }
+        return ""
+    }
+}
+
+/// The picture of the artist from Deezer. Without one, a calm field with a symbol.
+private struct ArtistPicture: View {
+    let url: URL?
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.white.opacity(0.06))
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: "music.mic")
+                    .font(.system(size: 17, weight: .light))
+                    .foregroundColor(Look.tertiary)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .task(id: url) { image = await ImageCache.shared.image(for: url) }
+    }
+}
+
+/// Pictures stay in memory while Streamlet runs: the list makes its rows again when it scrolls.
+@MainActor
+final class ImageCache {
+    static let shared = ImageCache()
+    private let cache = NSCache<NSURL, NSImage>()
+    private var running: [URL: Task<NSImage?, Never>] = [:]
+
+    func image(for url: URL?) async -> NSImage? {
+        guard let url else { return nil }
+        if let image = cache.object(forKey: url as NSURL) { return image }
+        if let task = running[url] { return await task.value }
+        let task = Task<NSImage?, Never> {
+            guard let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+            return NSImage(data: data)
+        }
+        running[url] = task
+        let image = await task.value
+        running[url] = nil
+        if let image { cache.setObject(image, forKey: url as NSURL) }
+        return image
+    }
+}
+
+/// "All" and "For You" side by side; the selected one white
+private struct Segments: View {
+    @Binding var selection: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment("All", selected: !selection) { selection = false }
+            segment("For You", selected: selection) { selection = true }
+        }
+        .padding(2)
+        .background(Capsule().fill(Look.fill))
+        .fixedSize()
+        .help("For You: concerts of artists that you like, or that Deezer finds similar to them")
+    }
+
+    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(selected ? .black : Look.secondary)
+                .padding(.horizontal, 12)
+                .frame(height: 24)
+                .background(Capsule().fill(selected ? Color.white : .clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct SearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(Look.tertiary)
+            TextField("Filter", text: $text, prompt: Text("Artist or venue").foregroundColor(Look.tertiary))
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(Look.tertiary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(width: 170, height: 28)
+        .background(Capsule().fill(Look.fill))
     }
 }
 
@@ -306,17 +432,15 @@ private struct CityChooser: View {
     @ObservedObject var store: ConcertStore
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             Spacer()
-            Image(systemName: "music.mic")
-                .font(.system(size: 30, weight: .light))
-                .foregroundColor(Look.muted)
             Text("Where do you go to concerts?")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 20, weight: .bold))
             Text("Streamlet shows the coming concerts of this city, and tells you in the player\nwhen an artist that you listen to plays there soon.")
-                .font(.system(size: 12.5))
-                .foregroundColor(Look.muted)
+                .font(.system(size: 13))
+                .foregroundColor(Look.secondary)
                 .multilineTextAlignment(.center)
+                .padding(.bottom, 6)
             if store.cities.isEmpty {
                 if store.activity != nil {
                     ProgressView().controlSize(.small)
@@ -324,70 +448,26 @@ private struct CityChooser: View {
                     Button("Read the Concert Calendar") { store.refresh() }
                 }
             } else {
-                FlowButtons(cities: Array(store.cities.prefix(16))) { store.city = $0 }
-                    .frame(maxWidth: 460)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
+                    ForEach(store.cities.prefix(16), id: \.name) { city in
+                        Button { store.city = city.name } label: {
+                            HStack(spacing: 5) {
+                                Text(city.name).lineLimit(1)
+                                Text("\(city.count)").foregroundColor(Look.tertiary)
+                            }
+                            .font(.system(size: 12.5, weight: .medium))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .background(Capsule().fill(Look.fill))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: 460)
             }
             Spacer()
         }
         .padding(24)
         .frame(maxWidth: .infinity)
-    }
-}
-
-private struct FlowButtons: View {
-    let cities: [(name: String, count: Int)]
-    let choose: (String) -> Void
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
-            ForEach(cities, id: \.name) { city in
-                Button { choose(city.name) } label: {
-                    HStack(spacing: 4) {
-                        Text(city.name).lineLimit(1)
-                        Text("\(city.count)").foregroundColor(Look.muted)
-                    }
-                    .font(.system(size: 12.5, weight: .medium))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 30)
-                    .background(Capsule().fill(Look.fill))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-/// Why the user can like a concert: "12 favorite songs" or "Similar to A, B"
-private struct MatchLabel: View {
-    let match: ConcertMatch
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: match.isFavorite ? "heart.fill" : "sparkles")
-                .font(.system(size: 10))
-            Text(text)
-                .font(.system(size: 11.5, weight: .medium))
-        }
-        .foregroundColor(match.isFavorite ? Look.accent : Look.text.opacity(0.8))
-        .lineLimit(1)
-        .help(help)
-    }
-
-    private var text: String { Self.text(for: match) }
-
-    static func text(for match: ConcertMatch) -> String {
-        switch match {
-        case .favorite(_, let songs, let isFavorite):
-            if songs > 0 { return songs == 1 ? "1 favorite song" : "\(songs) favorite songs" }
-            return isFavorite ? "Favorite artist" : "In your favorites"
-        case .similar(let names, _):
-            let shown = names.prefix(3).joined(separator: ", ")
-            return names.count > 3 ? "Similar to \(shown) +\(names.count - 3)" : "Similar to \(shown)"
-        }
-    }
-
-    private var help: String {
-        if case .similar(let names, _) = match { return "Deezer finds this artist related to " + names.joined(separator: ", ") }
-        return ""
     }
 }

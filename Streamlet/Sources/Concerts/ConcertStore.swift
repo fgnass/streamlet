@@ -36,6 +36,8 @@ final class ConcertStore: ObservableObject {
     @Published private(set) var taste: Taste?
     /// Why a concert can be interesting for the user, by concert id
     @Published private(set) var matches: [String: ConcertMatch] = [:]
+    /// A picture of an artist of the concert, by concert id
+    @Published private(set) var pictures: [String: URL] = [:]
     /// What Streamlet does now, for the status line
     @Published private(set) var activity: Activity?
 
@@ -120,6 +122,11 @@ final class ConcertStore: ObservableObject {
     }
 
     private func updateMatches() {
+        var pictures: [String: URL] = [:]
+        for concert in upcomingInCity {
+            if let url = ConcertMatcher.picture(of: concert, infos: infos) { pictures[concert.id] = url }
+        }
+        if pictures != self.pictures { self.pictures = pictures }
         guard let taste else {
             if !matches.isEmpty { matches = [:] }
             return
@@ -170,12 +177,12 @@ final class ConcertStore: ObservableObject {
                 return
             }
         }
-        // Without a city or a Deezer account, there is nothing to compare.
-        guard city != nil, await ServiceLogin.signedIn().contains(.deezer) else {
-            updateMatches()
-            return
-        }
-        if readTaste || taste == nil {
+        guard city != nil else { return }
+        // Without a Deezer account there is nothing to compare, but the pictures of the
+        // artists come from Deezer all the same.
+        if !(await ServiceLogin.signedIn().contains(.deezer)) {
+            taste = nil
+        } else if readTaste || taste == nil {
             activity = .readingTaste
             do {
                 taste = try await DeezerTasteReader.read()
@@ -194,7 +201,9 @@ final class ConcertStore: ObservableObject {
     private func findArtists() async {
         let now = Date()
         func isFresh(_ name: String) -> Bool {
-            infos[Normalizer.key(name)].map { now.timeIntervalSince($0.loadedAt) < Self.artistMaxAge } ?? false
+            infos[Normalizer.key(name)].map {
+                $0.version == ArtistInfo.currentVersion && now.timeIntervalSince($0.loadedAt) < Self.artistMaxAge
+            } ?? false
         }
         let groups = upcomingInCity.filter { !$0.isCanceled }.flatMap(\.artistNameGroups)
         var total = 0

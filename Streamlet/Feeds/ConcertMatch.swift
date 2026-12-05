@@ -4,10 +4,13 @@ import Foundation
 public struct DeezerArtist: Codable, Hashable {
     public var id: Int
     public var name: String
+    /// A square picture of 250 pixels, when Deezer has one
+    public var picture: URL?
 
-    public init(id: Int, name: String) {
+    public init(id: Int, name: String, picture: URL? = nil) {
         self.id = id
         self.name = name
+        self.picture = picture
     }
 }
 
@@ -18,11 +21,17 @@ public struct ArtistInfo: Codable, Hashable {
     /// The artists that Deezer finds related
     public var related: [DeezerArtist]
     public var loadedAt: Date
+    /// The version of the data. Older data is read again.
+    public var version: Int?
+
+    /// 2: with pictures
+    public static let currentVersion = 2
 
     public init(artist: DeezerArtist?, related: [DeezerArtist] = [], loadedAt: Date) {
         self.artist = artist
         self.related = related
         self.loadedAt = loadedAt
+        version = Self.currentVersion
     }
 }
 
@@ -107,7 +116,28 @@ extension Concert {
     }
 }
 
+extension Concert {
+    /// The name without the artists in brackets: "Some Fest 2027 (mit A, B u. a.)" -> "Some Fest 2027"
+    public var title: String {
+        let title = Normalizer.clean(name.replacingOccurrences(of: #"\([^)]*\)"#, with: " ", options: .regularExpression))
+        return title.isEmpty ? name : title
+    }
+
+    /// The artists in brackets, or nil: "Some Fest 2027 (mit A, B u. a.)" -> "A, B u. a."
+    public var lineup: String? {
+        guard let match = name.firstMatch(of: #/\(([^)]*)\)/#) else { return nil }
+        let text = String(match.1).replacingOccurrences(of: #"^\s*(mit|with|feat\.?)\s+"#, with: "",
+                                                        options: [.regularExpression, .caseInsensitive])
+        return text.isEmpty ? nil : text
+    }
+}
+
 public enum ConcertMatcher {
+    /// The picture of the first artist of the concert that has one
+    public static func picture(of concert: Concert, infos: [String: ArtistInfo]) -> URL? {
+        artists(of: concert, infos: infos).lazy.compactMap { $0.info?.artist?.picture }.first
+    }
+
     /// A weaker relation is no match: with many favorite songs, nearly every artist has
     /// some related artist that the user likes.
     public static let minSimilarScore = 6.0
@@ -172,6 +202,7 @@ public enum DeezerArtistAPI {
             var id: Int
             var name: String
             var nb_fan: Int?
+            var picture_medium: String?
         }
         var data: [Item]?
         var error: APIError?
@@ -198,7 +229,13 @@ public enum DeezerArtistAPI {
         return try list(data)
             .filter { Normalizer.key($0.name) == key }
             .max { ($0.nb_fan ?? 0) < ($1.nb_fan ?? 0) }
-            .map { DeezerArtist(id: $0.id, name: $0.name) }
+            .map { DeezerArtist(id: $0.id, name: $0.name, picture: picture($0.picture_medium)) }
+    }
+
+    /// Without a picture, Deezer gives a link with an empty image id: ".../images/artist//250x250-..."
+    static func picture(_ text: String?) -> URL? {
+        guard let text, !text.contains("/artist//"), let url = URL(string: text), url.scheme == "https" else { return nil }
+        return url
     }
 
     public static func parseRelated(_ data: Data) throws -> [DeezerArtist] {

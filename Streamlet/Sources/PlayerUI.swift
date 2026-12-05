@@ -216,7 +216,7 @@ struct TrackText: View {
                 .font(.system(size: artistSize))
                 .foregroundColor(Theme.secondaryText)
             if playerState.hasTrack {
-                ConcertHint(size: artistSize - 0.5)
+                ConcertHint(size: artistSize - 0.5, color: playerState.palette.accentColor)
             }
         }
         .lineLimit(1)
@@ -229,6 +229,8 @@ struct TrackText: View {
 struct ConcertHint: View {
     @ObservedObject private var concerts = ConcertStore.shared
     var size: CGFloat = 11
+    /// The accent color of the track that plays
+    var color: Color = Theme.text
 
     var body: some View {
         if let concert = concerts.nextPlayingConcert {
@@ -238,7 +240,7 @@ struct ConcertHint: View {
                 Text(Self.text(for: concert, more: concerts.playingConcerts.count - 1))
                     .font(.system(size: size, weight: .medium))
             }
-            .foregroundColor(Palette.fallback.accentColor)
+            .foregroundColor(color)
             .padding(.top, 1)
             .help(concerts.playingConcerts.map { "\($0.name): \($0.day) · \($0.venue)" }.joined(separator: "\n"))
         }
