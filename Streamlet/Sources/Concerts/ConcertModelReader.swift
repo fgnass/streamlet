@@ -1,0 +1,189 @@
+import Foundation
+import StreamletFeeds
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+/// Reads the concerts of a listing page with the language model of macOS, on this Mac.
+/// For pages without an adapter of their own: the programme of a venue, for example.
+enum ConcertModelReader {
+    struct Reading {
+        var entries: [ConcertReading.Entry]
+        /// True when the time ran out before the model read the whole page
+        var isCut: Bool
+        /// The pieces of the page that the model read
+        var pieces: Int
+    }
+
+    static var isAvailable: Bool { PageModelReader.isAvailable }
+
+    static func read(_ text: String, pageTitle: String?, today: Date = Date(), timeLimit: TimeInterval = 300) async throws -> Reading {
+        #if canImport(FoundationModels)
+        if #available(macOS 26, *) {
+            let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Reading concerts with the language model")
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+            return try await Model.read(text, pageTitle: pageTitle, today: today, deadline: Date().addingTimeInterval(timeLimit))
+        }
+        #endif
+        return Reading(entries: [], isCut: false, pieces: 0)
+    }
+}
+
+#if canImport(FoundationModels)
+@available(macOS 26, *)
+private enum Model {
+    @Generable
+    struct Event {
+        @Guide(description: "Only the yyyy-MM-dd form from the square brackets after the date of the event")
+        var date: String
+        @Guide(description: "The names of the performing artists or bands, separated by commas, as the page writes them. Empty when the page names no performer")
+        var artists: String
+        @Guide(description: "The name of the event when it is not just the names of the performers, for example a festival or a series. Never a genre, a tour name, a description or a word like sold out or canceled. Else empty")
+        var title: String
+        @Guide(description: "The name of the venue or room when the page names one for this event. Else empty")
+        var venue: String
+        @Guide(description: "concert: live music by artists or bands. club: a club night, party or DJ set. other: anything else, for example a reading, a talk, a film, comedy or a market. When the page gives the kind of an event, follow it",
+               .anyOf(["concert", "club", "other"]))
+        var kind: String
+    }
+
+    @Generable
+    struct Listing {
+        @Guide(description: "Every event that the text lists, in the order of the text")
+        var events: [Event]
+    }
+
+    static func instructions(today: Date, hasEntries: Bool) -> String {
+        let day = Concert.dayString(today)
+        let weekday = today.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "en_US")))
+        return """
+            You read the text of a web page that lists coming events, for example the programme of a venue.
+            List each event with its date, its performers and its kind.
+            Today is \(weekday), \(day).
+            Each date in the text has its exact form in square brackets after it, for example "Fr 4.2. [2027-02-04]". Copy this form for the date of an event, and never change it. Leave out events without such a date.
+            Write the performers as the page writes them, without words like "live", "presents", "support:", "tour" or "sold out".
+            Ignore navigation, ticket prices, times, descriptions and other text that is not an event.
+            """ + (hasEntries ? """
+
+            Lines "---" separate the entries of the page. An event has the date of its own entry, never the date of a neighbouring entry.
+            """ : "")
+    }
+
+    /// The context of the model holds 4096 tokens. A listing gives an answer of about
+    /// 25 tokens per event: a short piece leaves room for the events in it.
+    static let chunkLimit = 1800
+
+    static var debug: Bool { ProcessInfo.processInfo.environment["STREAMLET_DUMP"] != nil }
+
+    /// The longest answer for one piece. A model that repeats itself fills the context:
+    /// the limit stops it early.
+    static let answerLimit = 2000
+    /// The longest time for one piece: the model reads about 50 characters a second.
+    /// A model that repeats itself takes much longer, even on a short piece.
+    static func timeLimit(of piece: String) -> TimeInterval {
+        15 + Double(piece.count) * 0.025
+    }
+
+    static func read(_ text: String, pageTitle: String?, today: Date, deadline: Date) async throws -> ConcertModelReader.Reading {
+        var entries: [ConcertReading.Entry] = []
+        let text = ConcertReading.markingEntries(in: ConcertReading.annotatingDates(in: text, today: Concert.dayString(today)))
+        let lines = ConcertReading.eventLines(of: text)
+        var queue = ConcertReading.pieces(of: lines, limit: chunkLimit)
+        if debug { print("\(lines.count) lines near dates, \(queue.count) pieces") }
+        var pieces = 0
+        while !queue.isEmpty {
+            var chunk = queue.removeFirst()
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else {
+                return .init(entries: ConcertReading.aligningNames(entries, with: text), isCut: true, pieces: pieces)
+            }
+            let started = Date()
+            if debug { print("piece of \(chunk.count) characters…\n\(chunk)\n…") }
+            defer { if debug { print("  \(String(format: "%.1f", Date().timeIntervalSince(started))) s") } }
+            do {
+                var events: [ConcertReading.Entry]?
+                do {
+                    events = try await readChunk(chunk, pageTitle: pageTitle, today: today,
+                                                 timeout: min(remaining, timeLimit(of: chunk)))
+                } catch LanguageModelSession.GenerationError.unsupportedLanguageOrLocale {
+                    // A name in a script the model does not read, Cyrillic for example:
+                    // again in Latin letters.
+                    if debug { print("  unsupported language: again in Latin letters") }
+                    chunk = chunk.applyingTransform(.toLatin, reverse: false) ?? chunk
+                    events = try await readChunk(chunk, pageTitle: pageTitle, today: today,
+                                                 timeout: min(deadline.timeIntervalSinceNow, timeLimit(of: chunk)))
+                }
+                if let events {
+                    entries += events
+                    pieces += 1
+                    if debug { print("  \(events.count) events") }
+                    continue
+                }
+                if debug { print("  time out") }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if debug { print("  error: \(error)") }
+            }
+            // Too long, too slow or refused: the two halves, else without this piece.
+            let pieceLines = chunk.split(separator: "\n").map(String.init)
+            if pieceLines.count >= 6 {
+                let halves = ConcertReading.pieces(of: pieceLines, limit: chunk.count / 2 + 1, overlap: 2)
+                if halves.count > 1 { queue.insert(contentsOf: halves, at: 0) }
+            }
+        }
+        return .init(entries: ConcertReading.aligningNames(entries, with: text), isCut: false, pieces: pieces)
+    }
+
+    private static func readChunk(_ chunk: String, pageTitle: String?, today: Date, timeout: TimeInterval) async throws -> [ConcertReading.Entry]? {
+        // A sentence first: a listing of names and dates alone has no language that the
+        // model can tell, and the model then refuses it as an unsupported language.
+        let page = pageTitle.map { "the page \"\($0)\"" } ?? "a web page"
+        let prompt = "Read the events in this part of the programme on \(page):\n\n" + chunk
+        return try await withThrowingTaskGroup(of: [ConcertReading.Entry]?.self) { group in
+            group.addTask {
+                let session = LanguageModelSession(instructions: instructions(today: today, hasEntries: chunk.contains("\n\(ConcertReading.entrySeparator)\n")))
+                let response = try await session.respond(to: prompt, generating: Listing.self,
+                                                         options: GenerationOptions(sampling: .greedy, maximumResponseTokens: answerLimit))
+                return response.content.events.map {
+                    ConcertReading.Entry(date: $0.date, artists: $0.artists, title: $0.title, venue: $0.venue, kind: $0.kind)
+                }
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                return nil
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? nil
+        }
+    }
+}
+#endif
+
+#if DEBUG
+extension ConcertModelReader {
+    /// `--read-concerts-ai <url> [city]`: reads the concerts of a page with the language
+    /// model, prints them and quits.
+    static func runIfRequested() {
+        let args = CommandLine.arguments
+        guard let index = args.firstIndex(of: "--read-concerts-ai"), index + 1 < args.count,
+              let url = URL(string: args[index + 1]) else { return }
+        let city = index + 2 < args.count ? args[index + 2] : "?"
+        Task { @MainActor in
+            let start = Date()
+            do {
+                let reading = try await ConcertPageReader.read(url, city: city)
+                print("Title: \(reading.pageTitle ?? "-")")
+                print("Method: \(reading.method.rawValue)")
+                for entry in reading.entries {
+                    print("  [\(entry.kind)] \(entry.date)  \(entry.artists)\(entry.title.isEmpty ? "" : " | \(entry.title)")\(entry.venue.isEmpty ? "" : " @ \(entry.venue)")")
+                }
+                print("\(reading.entries.count) events, \(reading.concerts.count) concerts, \(reading.pieces) pieces\(reading.isCut ? ", cut" : "") in \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+            } catch {
+                print("Error: \(error.localizedDescription)")
+            }
+            exit(0)
+        }
+    }
+}
+#endif

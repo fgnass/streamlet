@@ -53,6 +53,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         PreviewRenderer.runIfRequested()
         PageLoader.runIfRequested()
         ConcertStore.runIfRequested()
+        ConcertModelReader.runIfRequested()
         CastController.shared.runDebugIfRequested()
         #endif
         playerState = PlayerState()
