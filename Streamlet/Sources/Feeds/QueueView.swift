@@ -205,6 +205,13 @@ struct QueueView: View {
             store.refreshSignIns()
             sources.refreshStale()
         }
+        // The queue changes while the music plays: what is in it is read again now and then.
+        .task {
+            while !Task.isCancelled {
+                store.refreshContents()
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+            }
+        }
         .onChange(of: model.pane) { _ in model.preview = nil }
         .onReceive(model.$preview) { preview in
             store.shownItems = preview?.candidates.map(\.item) ?? []
@@ -358,11 +365,13 @@ private struct PreviewList: View {
         }
     }
 
-    /// True when the tracks of the preview went to the queue
+    /// True when the tracks of the preview are in the queue or the playlist, or wait for one
     private var previewIsAdded: Bool {
         guard let service = store.service else { return false }
-        return preview.candidates.allSatisfy { candidate in
-            store.entries.contains { $0.item == candidate.item && (store.isSent($0) || $0.sendTo == service) }
+        let shown = store.available(preview.candidates)
+        return !shown.isEmpty && shown.allSatisfy { candidate in
+            store.entries.contains { $0.item == candidate.item && $0.sendTo == service }
+                || [Destination.queue, .playlist].contains { store.presence(of: candidate.item, in: $0).map { $0.count == $0.total } ?? false }
         }
     }
 
@@ -736,32 +745,67 @@ private struct ItemStatus: View {
     var isNew = false
 
     var body: some View {
-        if let entry = store.entries.first(where: { $0.item == item }) {
+        let entry = store.entries.first { $0.item == item }
+        let queue = store.presence(of: item, in: .queue)
+        let playlist = store.presence(of: item, in: .playlist)
+        if let entry, store.isWaiting(entry) {
             let state = store.state(of: entry)
-            let name = store.service?.name ?? "the service"
-            if store.isWaiting(entry) {
-                ProgressView().controlSize(.mini)
-                    .help(entry.destination == .queue ? "Goes to the queue when found" : "Goes to the playlist when found")
-            } else if store.isSent(entry) {
-                Image(systemName: "checkmark.circle.fill").foregroundColor(Look.accent)
-                    .help(doneText(entry, name: name))
-            } else if state == .notFound || state == .failed {
+            if state == .notFound || state == .failed {
                 StateIcon(state: state, serviceName: store.service?.name)
             } else {
-                newDot
+                ProgressView().controlSize(.mini)
+                    .help(entry.destination == .queue ? "Goes to the queue when found" : "Goes to the playlist when found")
             }
+        } else if isPartial(queue) || isPartial(playlist) {
+            // A tag for each place: the queue, the playlist, or both. A tag with only a frame and
+            // a count when only some tracks of an album are there.
+            HStack(spacing: 4) {
+                presenceTag("Queue", queue)
+                presenceTag("Playlist", playlist)
+            }
+            .fixedSize()
+            .padding(.trailing, 14)
+            .help(presenceText(queue: queue, playlist: playlist))
         } else {
             newDot
         }
     }
 
-    private func doneText(_ entry: QueueEntry, name: String) -> String {
-        guard let service = store.service else { return "Added" }
-        switch (entry.sentTo.contains(service), entry.inPlaylist.contains(service)) {
-        case (true, true): return "In the \(name) queue and the “\(ServicePlaylist.title)” playlist"
-        case (false, true): return "In the “\(ServicePlaylist.title)” playlist"
-        default: return "In the \(name) queue"
+    /// "✓ Queue" when the item is there, "Queue 3/10" when only some tracks of an album are.
+    /// Gray, with a green check mark: red or orange looks like an error.
+    @ViewBuilder
+    private func presenceTag(_ name: String, _ presence: (count: Int, total: Int)?) -> some View {
+        if let presence, presence.count > 0 {
+            let isComplete = presence.count == presence.total
+            HStack(spacing: 3) {
+                if isComplete {
+                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundColor(.green)
+                }
+                Text(isComplete ? name : "\(name) \(presence.count)/\(presence.total)")
+                    .monospacedDigit()
+                    .foregroundColor(Look.text.opacity(0.85))
+            }
+            .font(.system(size: 10, weight: .medium))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(Look.fill))
         }
+    }
+
+    private func isPartial(_ presence: (count: Int, total: Int)?) -> Bool {
+        presence.map { $0.count > 0 } ?? false
+    }
+
+    /// "In the Deezer queue and the “Streamlet” playlist", "3 of 10 tracks in the Deezer queue"
+    private func presenceText(queue: (count: Int, total: Int)?, playlist: (count: Int, total: Int)?) -> String {
+        let name = store.service?.name ?? "the service"
+        func part(_ presence: (count: Int, total: Int)?, _ place: String) -> String? {
+            guard let presence, presence.count > 0 else { return nil }
+            return presence.count == presence.total ? "in " + place : "\(presence.count) of \(presence.total) tracks in " + place
+        }
+        let text = [part(queue, "the \(name) queue"), part(playlist, "the “\(ServicePlaylist.title)” playlist")]
+            .compactMap { $0 }.joined(separator: ", ")
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     @ViewBuilder

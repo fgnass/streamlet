@@ -134,35 +134,23 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
     public var knownLinks: [ServiceLink]
     public var origin: Origin
     public var addedAt: Date
-    /// The services whose queue has the entry.
-    public var sentTo: Set<ServiceID>
-    /// The services whose "Streamlet" playlist has the entry.
-    public var inPlaylist: Set<ServiceID>
     /// The service that gets the entry as soon as it is found there, and where it goes.
     public var sendTo: ServiceID?
     public var destination: Destination
 
     public init(id: UUID = UUID(), item: QueueItem, knownLinks: [ServiceLink] = [], origin: Origin,
-                addedAt: Date = Date(), sentTo: Set<ServiceID> = [], inPlaylist: Set<ServiceID> = [],
-                sendTo: ServiceID? = nil, destination: Destination = .queue) {
+                addedAt: Date = Date(), sendTo: ServiceID? = nil, destination: Destination = .queue) {
         self.id = id
         self.item = item
         self.knownLinks = knownLinks
         self.origin = origin
         self.addedAt = addedAt
-        self.sentTo = sentTo
-        self.inPlaylist = inPlaylist
         self.sendTo = sendTo
         self.destination = destination
     }
 
-    /// The entry is in the queue or the playlist of the service.
-    public func isDone(_ destination: Destination, in service: ServiceID) -> Bool {
-        destination == .queue ? sentTo.contains(service) : inPlaylist.contains(service)
-    }
-
     private enum CodingKeys: String, CodingKey {
-        case id, item, knownLinks, origin, addedAt, sentTo, inPlaylist, sendTo, destination
+        case id, item, knownLinks, origin, addedAt, sendTo, destination
     }
 
     public init(from decoder: Decoder) throws {
@@ -172,8 +160,6 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
         knownLinks = try container.decodeIfPresent([ServiceLink].self, forKey: .knownLinks) ?? []
         origin = try container.decode(Origin.self, forKey: .origin)
         addedAt = try container.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
-        sentTo = try container.decodeIfPresent(Set<ServiceID>.self, forKey: .sentTo) ?? []
-        inPlaylist = try container.decodeIfPresent(Set<ServiceID>.self, forKey: .inPlaylist) ?? []
         sendTo = try container.decodeIfPresent(ServiceID.self, forKey: .sendTo)
         destination = try container.decodeIfPresent(Destination.self, forKey: .destination) ?? .queue
     }

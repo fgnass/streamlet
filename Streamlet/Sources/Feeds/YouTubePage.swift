@@ -18,6 +18,13 @@ enum YouTubePage {
     }
     """#
 
+    /// The video ids in the queue of the player
+    static let queueContentsScript = #"""
+    const player = document.getElementById('movie_player');
+    const list = player && typeof player.getPlaylist === 'function' && player.getPlaylist();
+    return { ids: Array.isArray(list) ? list.map(String) : [] };
+    """#
+
     /// Adds videos at the end of the queue, like "Add to queue" in the menus of youtube.com.
     /// On a video page, the queue starts with the open video. On other pages, the first
     /// video plays in the miniplayer. The queue is in the page only.

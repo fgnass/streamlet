@@ -39,34 +39,72 @@ enum ServiceQueue {
         }
     }
 
+    /// The ids in the form that the service uses: Deezer song ids, Spotify track URIs,
+    /// YouTube video ids. Others come from no page of Streamlet's and are dropped.
+    static func validIDs(_ trackIDs: [String], service: ServiceID) -> [String] {
+        switch service {
+        case .deezer:
+            return trackIDs.filter { !$0.isEmpty && $0.count <= 20 && $0.allSatisfy(\.isNumber) }
+        case .spotify:
+            return trackIDs.filter { $0.hasPrefix("spotify:track:") && $0.count <= 40 }
+        case .youtubeMusic, .youtube:
+            return trackIDs.filter { $0.count == 11 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } }
+        }
+    }
+
     /// Adds the tracks after the current track and the tracks added before.
     /// Returns the ids of the tracks that the service took.
     static func add(_ trackIDs: [String], service: ServiceID, in webView: WKWebView?) async throws -> Set<String> {
-        guard supports(service) else { throw QueueError.unsupported(service) }
-        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
-            throw QueueError.noPage
-        }
-        let ids: [String]
+        let ids = validIDs(trackIDs, service: service)
+        guard !ids.isEmpty else { return [] }
         let script: String
         switch service {
         case .deezer:
-            ids = trackIDs.filter { !$0.isEmpty && $0.count <= 20 && $0.allSatisfy(\.isNumber) }
             script = deezerScript
         case .spotify:
-            ids = trackIDs.filter { $0.hasPrefix("spotify:track:") && $0.count <= 40 }
             script = "if (!window.__streamletSpotify) return { error: 'Reload the Spotify page.' };" +
                 "return await window.__streamletSpotify.addToQueue(ids);"
         case .youtubeMusic, .youtube:
-            ids = trackIDs.filter { $0.count == 11 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } }
             script = service == .youtube ? YouTubePage.queueScript : YouTubeMusicPage.queueScript
         }
-        guard !ids.isEmpty else { return [] }
-        let value = try await webView.callAsyncJavaScript(script, arguments: ["ids": ids], in: nil, contentWorld: .page)
-        guard let result = value as? [String: Any] else { throw QueueError.page("\(service.name) did not answer.") }
-        if let message = PlayerState.validText(result["error"]) { throw QueueError.page(message) }
+        let result = try await run(script, service: service, ids: ids, in: webView)
         // Only ids that Streamlet asked for count.
         return Set((result["addedIDs"] as? [String] ?? []).filter(ids.contains))
     }
+
+    /// The ids of the tracks in the queue of the service's player now. For Spotify only the
+    /// tracks that the user queued, not the rest of the album or playlist that plays.
+    static func contents(service: ServiceID, in webView: WKWebView?) async throws -> Set<String> {
+        let script: String
+        switch service {
+        case .deezer: script = deezerContentsScript
+        case .spotify:
+            script = "if (!window.__streamletSpotify) return { error: 'Reload the Spotify page.' };" +
+                "return await window.__streamletSpotify.queued();"
+        case .youtubeMusic: script = YouTubeMusicPage.queueContentsScript
+        case .youtube: script = YouTubePage.queueContentsScript
+        }
+        let result = try await run(script, service: service, ids: [], in: webView)
+        return Set(validIDs((result["ids"] as? [String] ?? []).prefix(5000).map { $0 }, service: service))
+    }
+
+    private static func run(_ script: String, service: ServiceID, ids: [String], in webView: WKWebView?) async throws -> [String: Any] {
+        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
+            throw QueueError.noPage
+        }
+        let value = try await webView.callAsyncJavaScript(script, arguments: ["ids": ids], in: nil, contentWorld: .page)
+        guard let result = value as? [String: Any] else { throw QueueError.page("\(service.name) did not answer.") }
+        if let message = PlayerState.validText(result["error"]) { throw QueueError.page(message) }
+        return result
+    }
+
+    private static let deezerContentsScript = #"""
+    const player = window.dzPlayer;
+    if (!player || typeof player.getTrackList !== 'function') {
+        return { error: 'The Deezer player is not ready. Wait until the page has loaded.' };
+    }
+    return { ids: (player.getTrackList() || []).map(function(t) { return String(t && t.SNG_ID); }) };
+    """#
 
     /// Opens the queue in the service's own player. The page must be on screen: a hidden
     /// page does not run its animations.

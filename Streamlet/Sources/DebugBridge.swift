@@ -18,8 +18,7 @@ import WebKit
 ///   GET  /screenshot            PNG of the page
 ///   POST /navigate              body: URL. Loads the page (playback stops).
 ///   POST /click?x=<x>&y=<y>     a real mouse click, in points from the top left of the page
-///   POST /import?send=1         body: URL of a page. Reads its tracks into the list (send: and the service queue)
-///   POST /send                  body: part of an entry name. Sends the matching entries to the service queue
+///   POST /import?send=<dest>    body: URL of a page. Reads its tracks; send: queue (or 1) or playlist sends them
 ///   POST /service               body: URL of a service. Opens it in the web player
 ///   GET  /feeds                 the list of imported tracks and their state
 ///   POST /show                  body: queue or playlist. Shows it in the player
@@ -160,7 +159,9 @@ final class DebugBridge {
         case ("GET", "/screenshot"): return await screenshot()
         case ("POST", "/navigate"): return navigate(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/click"): return click(request.query)
-        case ("POST", "/import"): return await importTracks(String(decoding: request.body, as: UTF8.self), send: request.query["send"] == "1")
+        case ("POST", "/import"):
+            let send = request.query["send"].map { $0 == "playlist" ? Destination.playlist : .queue }
+            return await importTracks(String(decoding: request.body, as: UTF8.self), send: send)
         case ("GET", "/feeds"): return feeds()
         case ("POST", "/service"): return openService(String(decoding: request.body, as: UTF8.self))
         case ("GET", "/menubar"): return menuBar()
@@ -169,7 +170,6 @@ final class DebugBridge {
         case ("POST", "/source"): return addSource(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/chooser"): return showChooser()
         case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
-        case ("POST", "/send"): return sendEntries(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/show"):
             // body: queue or playlist. Like the items in the service menu of the import window.
             switch String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) {
@@ -184,22 +184,17 @@ final class DebugBridge {
 
     // MARK: Feeds
 
-    private func importTracks(_ text: String, send: Bool) async -> Response {
+    private func importTracks(_ text: String, send: Destination?) async -> Response {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return .error("need a URL") }
         do {
             let result = try await PageLoader().load(url)
-            let added = FeedStore.shared.add(result.candidates, from: Origin(pageURL: url, pageTitle: result.pageTitle), to: send ? .queue : nil)
-            return .json(["read": result.candidates.count, "added": added.count])
+            let names = result.candidates.map(\.item.displayName)
+            guard let send else { return .json(["read": names]) }
+            let added = FeedStore.shared.add(result.candidates, from: Origin(pageURL: url, pageTitle: result.pageTitle), to: send)
+            return .json(["read": names, "added": added.count])
         } catch {
             return .error(error.localizedDescription)
         }
-    }
-
-    private func sendEntries(_ text: String) -> Response {
-        let store = FeedStore.shared
-        let ids = Set(store.entries.filter { $0.item.displayName.localizedCaseInsensitiveContains(text) }.map(\.id))
-        store.send(ids)
-        return .json(["matched": ids.count])
     }
 
     private func openService(_ text: String) -> Response {
@@ -271,10 +266,12 @@ final class DebugBridge {
             "service": store.service?.rawValue as Any? ?? NSNull(),
             "sendError": store.sendError as Any? ?? NSNull(),
             "entries": store.entries.map { entry -> [String: Any] in
-                ["name": entry.item.displayName, "sent": store.isSent(entry), "sendWhenFound": store.isWaiting(entry),
-                 "sentTo": entry.sentTo.map(\.rawValue).sorted(),
+                ["name": entry.item.displayName, "sendWhenFound": store.isWaiting(entry),
+                 "destination": entry.destination.rawValue,
                  "state": String(describing: store.state(of: entry))]
             },
+            "queue": store.contents?.queue.map { Array($0).sorted() } as Any? ?? NSNull(),
+            "playlist": store.contents?.playlist.map { Array($0).sorted() } as Any? ?? NSNull(),
         ])
     }
 

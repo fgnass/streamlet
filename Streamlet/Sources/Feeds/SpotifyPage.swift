@@ -79,7 +79,105 @@ enum SpotifyPage {
 
         let cachedAPI = null;
 
+        // The player's own services (RootlistAPI, PlaylistAPI, PlayerAPI, ...) are in a
+        // registry that a React context gives to the components.
+        let registry = null;
+        function platformAPI(name) {
+            if (!registry) {
+                const root = document.querySelector('#main') || document.body;
+                const holder = [root].concat(Array.from(document.querySelectorAll('body > div')))
+                    .find(function(el) { return Object.keys(el).some(function(k) { return k.indexOf('__reactContainer') === 0; }); });
+                if (!holder) return null;
+                const key = Object.keys(holder).find(function(k) { return k.indexOf('__reactContainer') === 0; });
+                const stack = [holder[key]], seen = new Set();
+                let steps = 0;
+                while (stack.length && steps++ < 300000 && !registry) {
+                    const fiber = stack.pop();
+                    if (!fiber || seen.has(fiber)) continue;
+                    seen.add(fiber);
+                    for (let c = fiber.dependencies && fiber.dependencies.firstContext; c; c = c.next) {
+                        const value = c.memoizedValue;
+                        if (value && typeof value.getRegistry === 'function') { registry = value.getRegistry(); break; }
+                    }
+                    if (fiber.child) stack.push(fiber.child);
+                    if (fiber.sibling) stack.push(fiber.sibling);
+                }
+                if (!registry || !registry._map) { registry = null; return null; }
+            }
+            const symbol = Array.from(registry._map.keys()).find(function(k) { return String(k.description) === name; });
+            return symbol ? registry.resolve(symbol) : null;
+        }
+
+        // The user's own private playlist with the title: the saved one, else the first one.
+        // Playlists in folders count too.
+        async function findPlaylist(title, savedURI) {
+            const rootlist = platformAPI('RootlistAPI');
+            if (!rootlist) throw new Error('Spotify is not ready. Wait until the page has loaded.');
+            const all = [];
+            (function collect(items) {
+                (items || []).forEach(function(item) {
+                    if (item.type === 'folder') collect(item.items);
+                    else if (item.type === 'playlist') all.push(item);
+                });
+            })((await rootlist.getContents()).items);
+            const own = all.filter(function(p) { return p.isOwnedBySelf && p.name === title && !p.isPublished; });
+            return own.find(function(p) { return p.uri === savedURI; }) || own[0] || null;
+        }
+
+        async function playlistTracks(uri) {
+            const playlists = platformAPI('PlaylistAPI');
+            const uris = [];
+            for (let offset = 0; offset < 10000; offset += 500) {
+                const page = await playlists.getContents(uri, { offset: offset, limit: 500 });
+                const items = (page && page.items) || [];
+                items.forEach(function(item) { if (item && item.uri) uris.push(item.uri); });
+                if (items.length < 500) break;
+            }
+            return uris;
+        }
+
         window.__streamletSpotify = {
+            // The URIs of the tracks that the user queued (not the rest of the album or playlist).
+            queued: async function() {
+                const player = platformAPI('PlayerAPI');
+                if (!player || typeof player.getQueue !== 'function') return { error: 'Spotify is not ready. Wait until the page has loaded.' };
+                const queue = await player.getQueue();
+                return { ids: ((queue && queue.queued) || []).map(function(t) { return t && t.uri; }).filter(Boolean) };
+            },
+
+            // The tracks of the playlist, or no playlist when there is none yet.
+            playlistContents: async function(title, savedURI) {
+                const playlist = await findPlaylist(title, savedURI);
+                if (!playlist) return { ids: [] };
+                return { playlist: playlist.uri, ids: await playlistTracks(playlist.uri) };
+            },
+
+            // Adds the tracks that are not in the playlist yet. Makes the playlist (private:
+            // not on the profile) when there is none.
+            addToPlaylist: async function(uris, title, savedURI) {
+                const rootlist = platformAPI('RootlistAPI'), playlists = platformAPI('PlaylistAPI');
+                if (!rootlist || !playlists) return { error: 'Spotify is not ready. Wait until the page has loaded.' };
+                let playlist = await findPlaylist(title, savedURI);
+                let uri = playlist && playlist.uri;
+                if (!uri) {
+                    uri = await rootlist.createPlaylist(title, { before: 'start' });
+                    if (!uri) return { error: 'Spotify did not make the playlist.' };
+                    await rootlist.setPublishedState(uri, false);
+                }
+                const present = new Set(await playlistTracks(uri));
+                const missing = Array.from(new Set(uris)).filter(function(u) { return !present.has(u); });
+                if (missing.length) await playlists.add(uri, missing, { after: 'end' });
+                const now = new Set(await playlistTracks(uri));
+                return { playlist: uri, addedIDs: uris.filter(function(u) { return now.has(u); }) };
+            },
+
+            // Opens a playlist in the player, without a reload.
+            showPlaylist: function(uri) {
+                const id = String(uri).split(':').pop();
+                history.pushState(null, '', '/playlist/' + id);
+                window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+            },
+
             // Returns the JSON answer as text.
             query: async function(name, hash, variablesJSON) {
                 if (!headers.authorization) throw new Error('Spotify is not ready. Wait until the page has loaded.');

@@ -19,6 +19,19 @@ enum YouTubeMusicPage {
     if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
     """#
 
+    /// The video ids in the queue of the player
+    static let queueContentsScript = #"""
+    const app = document.querySelector('ytmusic-app');
+    const queue = app && app.queue;
+    if (!queue || !queue.store || typeof queue.store.getState !== 'function') {
+        return { error: 'The YouTube Music player is not ready. Wait until the page has loaded.' };
+    }
+    return { ids: (queue.store.getState().queue.items || []).map(function(item) {
+        const match = JSON.stringify(item).match(/"videoId":"([^"]+)"/);
+        return match ? match[1] : null;
+    }).filter(Boolean) };
+    """#
+
     /// Adds videos at the end of the queue, like "Add to queue" in the player's menus. The
     /// player keeps its queue in the page only. With an empty queue, the first video starts
     /// to play, as with the player's own menu.
