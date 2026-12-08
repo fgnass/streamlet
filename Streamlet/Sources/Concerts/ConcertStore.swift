@@ -12,7 +12,15 @@ import WebKit
 /// reading of a source is old. All of it is saved in Application Support.
 @MainActor
 final class ConcertStore: ObservableObject {
+    #if STREAMLET_BRIDGE
+    /// STREAMLET_FRESH_CONCERTS=<folder>: start without saved data and without a city, to see the first start.
+    static let shared: ConcertStore = {
+        guard let folder = ProcessInfo.processInfo.environment["STREAMLET_FRESH_CONCERTS"] else { return ConcertStore() }
+        return ConcertStore(directory: URL(fileURLWithPath: folder, isDirectory: true), keepsCity: false)
+    }()
+    #else
     static let shared = ConcertStore()
+    #endif
 
     /// The concerts of all sources that are on, each concert once
     @Published private(set) var concerts: [Concert] = [] { didSet { rebuildIndex() } }
@@ -103,12 +111,13 @@ final class ConcertStore: ObservableObject {
     /// gets the rest at the next reading: what the model read stays.
     static let modelTimeLimit: TimeInterval = 10 * 60
 
-    init(directory: URL? = nil) {
+    /// - Parameter keepsCity: false to start without the saved city
+    init(directory: URL? = nil, keepsCity: Bool = true) {
         self.directory = directory ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Streamlet", isDirectory: true)
         // Without the observer: it would read the concerts before the saved data is there.
-        _city = Published(initialValue: UserDefaults.standard.string(forKey: Self.cityKey))
+        _city = Published(initialValue: keepsCity ? UserDefaults.standard.string(forKey: Self.cityKey) : nil)
         if let saved: SavedSources = load("concert-sources.json") {
             sources = saved.sources
             readings = saved.readings
@@ -151,6 +160,8 @@ final class ConcertStore: ObservableObject {
         source.name = name.isEmpty ? source.host : name
         sources.append(source)
         saveSources()
+        // The first page of a user whose city is not in the list: its city becomes the city.
+        if self.city == nil { self.city = city }
         run(sources: [source.id], taste: false)
         return nil
     }

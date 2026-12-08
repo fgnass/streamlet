@@ -19,7 +19,6 @@ private typealias Look = ConcertsLook
 /// The coming concerts in the city of the user, in date order.
 struct ConcertsView: View {
     @ObservedObject var store: ConcertStore
-    @State private var filter = ""
     @AppStorage("concertsMatchesOnly") private var matchesOnly = false
 
     var body: some View {
@@ -63,9 +62,7 @@ struct ConcertsView: View {
             if store.city != nil, store.taste != nil {
                 Segments(selection: $matchesOnly)
             }
-            if store.city != nil {
-                SearchField(text: $filter)
-            }
+            SourcesButton { store.showsSources = true }
         }
     }
 
@@ -82,6 +79,7 @@ struct ConcertsView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.visible)
         .fixedSize()
+        .focusable(false)
         .help("Your city")
     }
 
@@ -92,12 +90,7 @@ struct ConcertsView: View {
     /// All: the concerts in date order. For You: the concerts that the user can like, the
     /// most likely first.
     private var concerts: [Concert] {
-        let all = isRanked ? store.ranked : store.visibleInCity
-        let words = filter.split(separator: " ").map(String.init)
-        guard !words.isEmpty else { return all }
-        return all.filter { concert in
-            words.allSatisfy { concert.name.localizedCaseInsensitiveContains($0) || concert.venue.localizedCaseInsensitiveContains($0) }
-        }
+        isRanked ? store.ranked : store.visibleInCity
     }
 
     private var list: some View {
@@ -112,7 +105,7 @@ struct ConcertsView: View {
                         ProgressView().controlSize(.small)
                         Text("Reading the concert sources…")
                     } else {
-                        Text(filter.isEmpty && !matchesOnly ? "No concerts in \(store.city ?? "")." : "No concerts match.")
+                        Text(!matchesOnly ? "No concerts in \(store.city ?? "")." : "No concerts match.")
                     }
                     Spacer()
                 }
@@ -190,9 +183,6 @@ struct ConcertsView: View {
                 }
             }
             Spacer()
-            Button("Sources…") { store.showsSources = true }
-                .buttonStyle(.plain)
-                .focusable(false)
             Button("Read Again") { store.refresh() }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -508,27 +498,29 @@ private struct Segments: View {
     }
 }
 
-private struct SearchField: View {
-    @Binding var text: String
+/// Opens the list of the pages where Streamlet reads concerts.
+private struct SourcesButton: View {
+    let action: () -> Void
+    @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(Look.tertiary)
-            TextField("Filter", text: $text, prompt: Text("Artist or venue").foregroundColor(Look.tertiary))
-                .textFieldStyle(.plain)
-                .font(.system(size: 12.5))
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(Look.tertiary)
-                }
-                .buttonStyle(.plain)
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text("Sources")
+                    .font(.system(size: 12, weight: .semibold))
             }
+            .foregroundColor(isHovering ? Look.text : Look.secondary)
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .background(Capsule().fill(Look.fill))
+            .contentShape(Capsule())
         }
-        .padding(.horizontal, 10)
-        .frame(width: 170, height: 28)
-        .background(Capsule().fill(Look.fill))
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { isHovering = $0 }
+        .help("The pages where Streamlet reads concerts")
     }
 }
 
@@ -570,6 +562,15 @@ private struct CityChooser: View {
                 }
                 .frame(maxWidth: 460)
             }
+            Button { store.showsSources = true } label: {
+                Text("Your city is not here? Add the programme of a venue.")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Look.secondary)
+                    .underline()
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .padding(.top, 6)
             Spacer()
         }
         .padding(24)
