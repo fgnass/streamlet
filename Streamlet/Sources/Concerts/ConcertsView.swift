@@ -170,7 +170,7 @@ struct ConcertsView: View {
                 Text(total > 0 ? "Reading \(name)… \(done) of \(total)" : "Reading \(name)…")
             case .readingTaste:
                 ProgressView().controlSize(.mini)
-                Text("Reading your Deezer favorites…")
+                Text("Reading your favorites…")
             case .findingArtists(let done, let total):
                 ProgressView().controlSize(.mini)
                 Text("Finding the artists in Deezer… \(done) of \(total)")
@@ -202,7 +202,7 @@ struct ConcertsView: View {
         text += " · read \(loadedAt.formatted(.relative(presentation: .named)))"
         let failed = sources.filter { store.readings[$0.id]?.error != nil }.count
         if failed > 0 { text += failed == 1 ? " · 1 source failed" : " · \(failed) sources failed" }
-        if store.taste == nil { text += " · sign in to Deezer to see which concerts you can like" }
+        if store.taste == nil { text += " · sign in to Deezer or Spotify to see which concerts you can like" }
         return text
     }
 }
@@ -265,7 +265,7 @@ private struct ConcertRow: View {
                         }
                         .buttonStyle(.plain)
                         .focusable(false)
-                        .help("Play the most played tracks in Deezer")
+                        .help("Play the most played tracks of the artist")
                     }
                 }
 
@@ -356,7 +356,7 @@ private struct RankedHeader: View {
             }
             .buttonStyle(.plain)
             .focusable(false)
-            .help("Play two tracks of each artist in Deezer, the best match first")
+            .help("Play two tracks of each artist, the best match first")
         }
         .padding(.horizontal, 20)
         .padding(.top, 18)

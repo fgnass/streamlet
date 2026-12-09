@@ -1,0 +1,4 @@
+{"data":{"me":{"libraryV3":{"__typename":"LibraryPage","availableFilters":[],"items":[
+{"addedAt":{"isoString":"2025-01-31T09:24:41Z"},"depth":0,"item":{"__typename":"ArtistResponseWrapper","_uri":"spotify:artist:5kTeQ588I2gMuODQFHRQUu","data":{"__typename":"Artist","profile":{"name":"The Yellow Doors"},"uri":"spotify:artist:5kTeQ588I2gMuODQFHRQUu"}},"pinnable":true,"pinned":false},
+{"addedAt":{"isoString":"2025-01-30T09:24:41Z"},"depth":0,"item":{"__typename":"ArtistResponseWrapper","_uri":"spotify:artist:1abcdefghijklmnopqrstu","data":{"__typename":"Artist","profile":{"name":"Glasshaus Choir"},"uri":"spotify:artist:1abcdefghijklmnopqrstu"}},"pinnable":true,"pinned":false}
+],"pagingInfo":{"limit":500,"offset":0},"totalCount":2}}}}

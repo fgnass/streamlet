@@ -61,3 +61,19 @@ final class SpotifyAdapterTests: XCTestCase {
         XCTAssertEqual(SpotifyAdapter.tracks(from: Data(#"{"errors":[{"message":"PersistedQueryNotFound"}]}"#.utf8)), [])
     }
 }
+
+final class SpotifyArtistTracksTests: XCTestCase {
+    private func hit(_ artist: String, _ title: String, _ id: String) -> SearchHit {
+        SearchHit(artists: [artist], title: title, url: URL(string: "https://open.spotify.com/track/\(id)")!)
+    }
+
+    func testOnlyTheArtistAndEachTitleOnce() {
+        let hits = [hit("Marla Venn", "Low Tide Radio", "4nZs3gQ3Dg7M8B0EiYacjA"),
+                    hit("Marla Venn Tribute Band", "Harbour Lights", "4Cq5QYNZvvDXFjgoIP3WSB"),
+                    hit("Marla Venn", "Low Tide Radio - Live", "4mj3S7W301jKpURJB5iveC"),
+                    hit("Marla Venn", "Harbour Lights", "4mj3S7W301jKpURJB5iveD"),
+                    hit("Marla Venn", "Pier Nine", "4mj3S7W301jKpURJB5iveE")]
+        XCTAssertEqual(SpotifyAdapter.tracks(of: "Marla Venn", in: hits, count: 2),
+                       ["spotify:track:4nZs3gQ3Dg7M8B0EiYacjA", "spotify:track:4mj3S7W301jKpURJB5iveD"])
+    }
+}

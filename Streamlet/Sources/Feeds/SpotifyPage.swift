@@ -109,6 +109,9 @@ enum SpotifyPage {
         }
 
         window.__streamletSpotify = {
+            // True when the player sent its first query: Streamlet's queries can use its headers.
+            isReady: function() { return !!headers.authorization; },
+
             // The URIs of the tracks that the user queued (not the rest of the album or playlist).
             queued: async function() {
                 const player = platformAPI('PlayerAPI');
@@ -129,15 +132,29 @@ enum SpotifyPage {
             query: async function(name, hash, variablesJSON) {
                 if (!headers.authorization) throw new Error('Spotify is not ready. Wait until the page has loaded.');
                 const variables = JSON.parse(variablesJSON);
-                let answer = await post(name, hashes[name] || hash, variables);
-                const refused = answer && answer.errors && JSON.stringify(answer.errors).indexOf('PersistedQuery') >= 0;
+                let answer = null;
+                try {
+                    answer = await post(name, hashes[name] || hash, variables);
+                } catch (e) {
+                    // Spotify refuses an unknown hash also with HTTP 400, 404 or 412.
+                    if (!/HTTP 4(00|04|12)$/.test(String(e && e.message))) throw e;
+                }
+                const refused = !answer || (answer.errors && JSON.stringify(answer.errors).indexOf('PersistedQuery') >= 0);
                 if (refused) {
                     const current = await findHash(name);
-                    if (!current) throw new Error('Streamlet cannot search this version of Spotify.');
+                    if (!current) throw new Error('Streamlet cannot ask this version of Spotify.');
                     hashes[name] = current;
                     answer = await post(name, current, variables);
                 }
                 return JSON.stringify(answer);
+            },
+
+            // Plays the next track of the queue.
+            skipToNext: async function() {
+                const api = platformAPI('PlayerAPI') || cachedAPI || playerAPI();
+                if (!api || typeof api.skipToNext !== 'function') return { error: 'The Spotify player is not ready. Wait until the page has loaded.' };
+                await api.skipToNext();
+                return {};
             },
 
             // Adds the tracks after the tracks that the user queued before.

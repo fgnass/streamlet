@@ -228,6 +228,7 @@ final class DebugBridge {
             "inCity": store.upcomingInCity.count,
             "activity": store.activity.map { "\($0)" } ?? NSNull(),
             "tasteArtists": store.taste?.artists.count ?? NSNull(),
+            "tasteNamed": store.taste?.named?.count ?? NSNull(),
             "hidden": store.upcomingInCity.filter { store.hidden.contains($0.id) }.map(\.name),
             "genres": Dictionary(store.genres.values.map { ($0, 1) }, uniquingKeysWith: +),
             "matches": store.upcomingInCity.compactMap { concert in

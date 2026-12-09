@@ -88,13 +88,17 @@ than 12 hours. When a page has schema.org data about its events, Streamlet
 takes the concerts from it. Else the language model of Apple Intelligence reads the text of
 the page on your Mac; the text goes nowhere. It compares the artist of the track that plays
 with these concerts on your Mac. The concerts stay in `~/Library/Application Support/Streamlet`.
-Before you open the concerts window once, Streamlet reads no concerts. When you are signed in to Deezer, Streamlet also reads your favorite songs and
-artists from deezer.com once a day, to show which concerts you can like. To find the artists
+Before you open the concerts window once, Streamlet reads no concerts. When you are signed in
+to Deezer or Spotify, Streamlet also reads your favorite songs and artists once a day, to
+show which concerts you can like: from deezer.com, and from open.spotify.com with the queries
+of Spotify's web player (in the open player, or else in a hidden page). The liked songs count
+most. To find the artists
 of the concerts in your city, their related artists, their most played tracks and their
 genres, it sends their names to api.deezer.com, without cookies. Their pictures come from
-cdn-images.dzcdn.net. A click on play puts these tracks into Deezer's player in the open
-page, after the track that plays now. Your favorites go nowhere: Streamlet compares them on your
-Mac and keeps them in the same folder.
+cdn-images.dzcdn.net. A click on play puts these tracks into the player in the open page:
+in Deezer after the track that plays now, in Spotify after the tracks that you queued (Spotify
+searches the tracks by the name of the artist). Your favorites go nowhere: Streamlet compares
+them on your Mac and keeps them in the same folder.
 
 To sign out of all services: menu bar item → right-click → Clear Website Data….
 

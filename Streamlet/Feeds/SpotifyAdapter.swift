@@ -162,4 +162,19 @@ public struct SpotifyAdapter: SearchAdapter {
         let uri = "spotify:track:\(parts[index + 1])"
         return id(uri, kind: "track") == nil ? nil : uri
     }
+
+    /// The URIs of the first `count` tracks of the artist in the hits of a search for its
+    /// name. Spotify gives the most played first. A title comes once: a live or radio
+    /// version of a song is no other song.
+    public static func tracks(of artist: String, in hits: [SearchHit], count: Int) -> [String] {
+        let key = Normalizer.key(artist)
+        var titles = Set<String>()
+        var uris: [String] = []
+        for hit in hits where uris.count < count && hit.artists.contains(where: { Normalizer.key($0) == key }) {
+            let title = Normalizer.key(hit.title.components(separatedBy: " - ")[0])
+            guard titles.insert(title).inserted, let uri = trackURI(hit.url) else { continue }
+            uris.append(uri)
+        }
+        return uris
+    }
 }
