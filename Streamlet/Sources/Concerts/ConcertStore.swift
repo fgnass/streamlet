@@ -456,7 +456,9 @@ final class ConcertStore: ObservableObject {
     /// Plays the most played tracks of the artists of the concerts in the player: in Deezer
     /// right after the track that plays now, in Spotify after the tracks that the user
     /// queued. The queue of the user stays.
-    func play(_ concerts: [Concert], perArtist: Int) {
+    /// `request` names what the user clicked, for the feedback: a concert id or "all".
+    /// A new click replaces the request that is still starting.
+    func play(_ concerts: [Concert], perArtist: Int, request: String) {
         let feeds = FeedStore.shared
         guard let service = feeds.service, service == .deezer || service == .spotify,
               let webView = feeds.serviceWebView?() else {
@@ -464,35 +466,46 @@ final class ConcertStore: ObservableObject {
             return
         }
         playError = nil
+        playTask?.cancel()
+        let work: () async throws -> Void
         if service == .spotify {
             // The names as Deezer writes them: the names of the listings can have additions.
             var seen = Set<String>()
             let names = concerts.flatMap { ConcertMatcher.artists(of: $0, infos: infos) }
                 .compactMap { $0.info?.artist?.name }
                 .filter { seen.insert(Normalizer.key($0)).inserted }
-            Task {
-                do {
-                    try await SpotifyPlayNow.play(Array(names.prefix(50)), perArtist: perArtist, in: webView)
-                } catch {
-                    playError = error.localizedDescription
-                }
+            work = { try await SpotifyPlayNow.play(Array(names.prefix(50)), perArtist: perArtist, in: webView) }
+        } else {
+            let ids = concerts.flatMap { ConcertMatcher.topTracks(of: $0, infos: infos, perArtist: perArtist) }
+                .map(String.init)
+            guard !ids.isEmpty else {
+                playError = "Deezer has no tracks of this artist."
+                return
             }
-            return
+            work = { try await DeezerPlayNow.play(Array(ids.prefix(200)), in: webView) }
         }
-        let ids = concerts.flatMap { ConcertMatcher.topTracks(of: $0, infos: infos, perArtist: perArtist) }
-            .map(String.init)
-        guard !ids.isEmpty else {
-            playError = "Deezer has no tracks of this artist."
-            return
-        }
-        Task {
+        startingPlay = PlayRequest(id: request, service: service)
+        playTask = Task { [weak self] in
             do {
-                try await DeezerPlayNow.play(Array(ids.prefix(200)), in: webView)
+                try await work()
+            } catch is CancellationError {
+                return
             } catch {
-                playError = error.localizedDescription
+                if !Task.isCancelled { self?.playError = error.localizedDescription }
             }
+            if !Task.isCancelled { self?.startingPlay = nil }
         }
     }
+
+    struct PlayRequest: Equatable {
+        /// A concert id, or "all"
+        var id: String
+        var service: ServiceID
+    }
+
+    /// The tracks that start now, for the feedback
+    @Published private(set) var startingPlay: PlayRequest?
+    private var playTask: Task<Void, Never>?
 
     /// The concert can play: Deezer knows tracks of its artists
     func canPlay(_ concert: Concert) -> Bool {
@@ -707,34 +720,62 @@ extension ConcertStore {
 }
 #endif
 
-/// Plays the most played tracks of artists in Spotify's web player. Spotify has no
-/// "play next": the tracks go into the queue after the tracks that the user queued. When
-/// the user queued nothing, the first of them plays at once.
+/// Plays the most played tracks of artists in Spotify's web player at once: the first
+/// track plays now, the others come next, and the tracks that the user queued stay after
+/// them. Spotify searches the tracks by the name of the artist.
+@MainActor
 enum SpotifyPlayNow {
-    @MainActor static func play(_ artists: [String], perArtist: Int, in webView: WKWebView) async throws {
-        let adapter = SpotifyAdapter(client: SpotifyPage.Client(webView: { webView }))
-        var uris: [String] = []
-        var searchError: Error?
-        for artist in artists {
-            do {
-                uris += SpotifyAdapter.tracks(of: artist, in: try await adapter.searchTracks(artist), count: perArtist)
-            } catch {
-                searchError = error
-            }
-        }
-        if uris.isEmpty, let searchError { throw searchError }
+    /// The URIs of the most played tracks per artist, by `Normalizer.key` of the name
+    private static var found: [String: [String]] = [:]
+    /// The most tracks per artist that Streamlet keeps
+    private static let maxPerArtist = 5
+
+    static func play(_ artists: [String], perArtist: Int, in webView: WKWebView) async throws {
+        let uris = try await tracks(of: artists, perArtist: perArtist, in: webView)
+        try Task.checkCancellation()
         guard !uris.isEmpty else {
             throw ServiceQueue.QueueError.page(artists.count == 1 ? "Spotify has no tracks of this artist." : "Spotify has no tracks of these artists.")
         }
-        let queuedBefore = try await ServiceQueue.contents(service: .spotify, in: webView)
-        let added = try await ServiceQueue.add(uris, service: .spotify, in: webView)
-        guard queuedBefore.isEmpty, !added.isEmpty else { return }
         let value = try await webView.callAsyncJavaScript(
             "if (!window.__streamletSpotify) return { error: 'Reload the Spotify page.' };" +
-            "return await window.__streamletSpotify.skipToNext();", arguments: [:], in: nil, contentWorld: .page)
+            "return await window.__streamletSpotify.playNow(uris);", arguments: ["uris": uris], in: nil, contentWorld: .page)
         if let message = PlayerState.validText((value as? [String: Any])?["error"]) {
             throw ServiceQueue.QueueError.page(message)
         }
+    }
+
+    /// Searches some artists at the same time. An artist that Streamlet searched before
+    /// needs no search.
+    private static func tracks(of artists: [String], perArtist: Int, in webView: WKWebView) async throws -> [String] {
+        let adapter = SpotifyAdapter(client: SpotifyPage.Client(webView: { webView }))
+        let missing = artists.filter { found[Normalizer.key($0)] == nil }
+        var searchError: Error?
+        var next = missing.makeIterator()
+        try await withThrowingTaskGroup(of: (String, Result<[String], Error>).self) { group in
+            func start() {
+                guard let artist = next.next() else { return }
+                group.addTask { @MainActor in
+                    do {
+                        let hits = try await adapter.searchTracks(artist)
+                        return (artist, .success(SpotifyAdapter.tracks(of: artist, in: hits, count: maxPerArtist)))
+                    } catch {
+                        return (artist, .failure(error))
+                    }
+                }
+            }
+            for _ in 0..<6 { start() }
+            while let (artist, result) = try await group.next() {
+                try Task.checkCancellation()
+                switch result {
+                case .success(let uris): found[Normalizer.key(artist)] = uris
+                case .failure(let error): searchError = error
+                }
+                start()
+            }
+        }
+        let uris = artists.flatMap { (found[Normalizer.key($0)] ?? []).prefix(perArtist) }
+        if uris.isEmpty, let searchError { throw searchError }
+        return uris
     }
 }
 

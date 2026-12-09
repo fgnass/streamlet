@@ -149,12 +149,32 @@ enum SpotifyPage {
                 return JSON.stringify(answer);
             },
 
-            // Plays the next track of the queue.
-            skipToNext: async function() {
+            // Plays the tracks at once, like Spotify's own "Play next" and a skip: the first
+            // plays now, the others come next. The tracks that the user queued stay after them.
+            playNow: async function(uris) {
                 const api = platformAPI('PlayerAPI') || cachedAPI || playerAPI();
-                if (!api || typeof api.skipToNext !== 'function') return { error: 'The Spotify player is not ready. Wait until the page has loaded.' };
-                await api.skipToNext();
-                return {};
+                if (!api || typeof api.playAsNextInQueue !== 'function') return { error: 'The Spotify player is not ready. Wait until the page has loaded.' };
+                const state = api.getState && api.getState();
+                if (!state || !state.item) return { error: 'Spotify has no player state yet. Play something in Spotify, then try again.' };
+                const wait = function(ms) { return new Promise(function(resolve) { setTimeout(resolve, ms); }); };
+                // Without an active device the command goes nowhere: then this player takes over.
+                const manager = api._queue && api._queue._queueManager;
+                const client = manager && manager._connectClient;
+                const harmony = api._harmony;
+                if (client && !client._lastActiveDevice && harmony && typeof harmony._claimStateAndRun === 'function') {
+                    await harmony._claimStateAndRun(function() { return null; });
+                    for (let i = 0; i < 50 && !client._lastActiveDevice; i++) await wait(100);
+                    if (!client._lastActiveDevice) return { error: 'Spotify has no active device. Play something in Spotify, then try again.' };
+                    await wait(1000);
+                }
+                await api.playAsNextInQueue(uris.map(function(uri) { return { uri: uri }; }));
+                // The player state shows the new track within a moment.
+                for (let i = 0; i < 40; i++) {
+                    const now = api.getState && api.getState();
+                    if (now && now.item && now.item.uri === uris[0]) return {};
+                    await wait(100);
+                }
+                return { error: 'Spotify did not start the tracks. Try again.' };
             },
 
             // Adds the tracks after the tracks that the user queued before.
