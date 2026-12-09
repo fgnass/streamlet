@@ -24,6 +24,8 @@ import WebKit
 ///   POST /show                  Shows the queue in the player
 ///   POST /clear-queue           Empties the queue, like "Clear Queue" without the question
 ///   POST /open                  body: URL of a track or an album. Opens it in the player
+///   POST /concerts              body: a city, or empty. Opens the concerts window
+///   GET  /concerts              the city, the number of concerts and the concerts of the artist that plays now
 @MainActor
 final class DebugBridge {
     static let shared = DebugBridge()
@@ -171,6 +173,33 @@ final class DebugBridge {
         case ("POST", "/source"): return addSource(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/chooser"): return showChooser()
         case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
+        case ("POST", "/concerts"):
+            let city = String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !city.isEmpty { ConcertStore.shared.city = city }
+            app?.openConcerts()
+            return concertsState()
+        case ("GET", "/concerts"): return concertsState()
+        case ("POST", "/concerts/refresh"):
+            ConcertStore.shared.refresh()
+            return concertsState()
+        case ("POST", "/concerts/sources/show"):
+            ConcertStore.shared.showsSources = String(decoding: request.body, as: UTF8.self) != "hide"
+            return .json(["ok": true])
+        case ("POST", "/concerts/sources"):
+            // body: "address|city"
+            let parts = String(decoding: request.body, as: UTF8.self).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2 else { return .error("need address|city") }
+            if let error = ConcertStore.shared.addSource(parts[0], city: parts[1]) { return .error(error) }
+            return concertsState()
+        case ("POST", "/concerts/play"):
+            // body: a part of the name of a concert in the city
+            let name = String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let concert = ConcertStore.shared.visibleInCity.first(where: { $0.name.localizedCaseInsensitiveContains(name) }) else {
+                return .error("no such concert")
+            }
+            ConcertStore.shared.play([concert], perArtist: 5)
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            return .json(["concert": concert.name, "error": ConcertStore.shared.playError ?? NSNull()] as [String: Any])
         case ("POST", "/show"):
             // Like "Show Queue" in the service menu of the import window
             FeedStore.shared.showQueue()
@@ -187,6 +216,30 @@ final class DebugBridge {
             return .json(["ok": true])
         default: return .error("unknown request", status: 404)
         }
+    }
+
+    // MARK: Concerts
+
+    private func concertsState() -> Response {
+        let store = ConcertStore.shared
+        return .json([
+            "city": store.city ?? NSNull(),
+            "concerts": store.concerts.count,
+            "inCity": store.upcomingInCity.count,
+            "activity": store.activity.map { "\($0)" } ?? NSNull(),
+            "tasteArtists": store.taste?.artists.count ?? NSNull(),
+            "hidden": store.upcomingInCity.filter { store.hidden.contains($0.id) }.map(\.name),
+            "genres": Dictionary(store.genres.values.map { ($0, 1) }, uniquingKeysWith: +),
+            "matches": store.upcomingInCity.compactMap { concert in
+                store.matches[concert.id].map { "\(concert.day) \(concert.name): \($0)" }
+            },
+            "error": store.error ?? NSNull(),
+            "playing": store.playingConcerts.map { "\($0.day) \($0.name) · \($0.venue)" },
+            "sources": store.sources.map { source in
+                let reading = store.readings[source.id]
+                return "\(source.name) (\(source.city)) on: \(source.isEnabled) concerts: \(reading?.concerts.count ?? 0) method: \(reading?.method ?? "-") cut: \(reading?.isCut ?? false) error: \(reading?.error ?? "-")"
+            },
+        ] as [String: Any])
     }
 
     // MARK: Feeds

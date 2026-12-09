@@ -11,6 +11,7 @@ final class PageLoader: NSObject, WKNavigationDelegate {
         case unsupported
         case failed(String)
         case noTracks
+        case noText
 
         var errorDescription: String? {
             switch self {
@@ -20,6 +21,8 @@ final class PageLoader: NSObject, WKNavigationDelegate {
                 return "The page did not load: \(reason)"
             case .noTracks:
                 return "The page has no tracks that Streamlet can read."
+            case .noText:
+                return "The page showed no text in time. Streamlet tries again at the next reading."
             }
         }
     }
@@ -31,7 +34,7 @@ final class PageLoader: NSObject, WKNavigationDelegate {
     }
 
     /// The page gets this long to show its data.
-    private static let timeout: TimeInterval = 25
+    nonisolated private static let timeout: TimeInterval = 25
     private static let pollInterval: UInt64 = 500_000_000
 
     private var webView: WKWebView?
@@ -78,6 +81,39 @@ final class PageLoader: NSObject, WKNavigationDelegate {
     /// The text of a page as the generic extractor reads it, for the language model.
     /// Also for pages that have an extractor of their own.
     func loadText(_ url: URL) async throws -> (text: String, title: String?) {
+        try await loadSettled(url) { webView in
+            guard let page = await self.extract(.generic, in: webView)?.generic else { return nil }
+            return ModelReading.text(of: page)
+        }
+    }
+
+    /// A listing, for example the programme of a venue: all its text (see `wholeTextScript`)
+    /// and its schema.org data (JSON-LD blocks).
+    struct Listing {
+        var text: String
+        var title: String?
+        /// The name that the site gives itself (og:site_name), for example the name of a venue
+        var siteName: String?
+        var structuredData: [String]
+    }
+
+    func loadListing(_ url: URL) async throws -> Listing {
+        var blocks: [String] = []
+        var siteName: String?
+        // Small venue sites are often slow, and Streamlet reads them in the background.
+        let page = try await loadSettled(url, timeout: 60) { webView in
+            let value = try? await webView.evaluateJavaScript(Self.wholeTextScript)
+            guard let result = value as? [String: Any], let text = result["text"] as? String else { return nil }
+            blocks = result["structuredData"] as? [String] ?? []
+            siteName = PlayerState.validText(result["siteName"] as? String)
+            return text
+        }
+        return Listing(text: page.text, title: page.title, siteName: siteName, structuredData: blocks)
+    }
+
+    /// Loads a page and reads its text until the text stops growing: content that comes late.
+    private func loadSettled(_ url: URL, timeout: TimeInterval = PageLoader.timeout,
+                             read: (WKWebView) async -> String?) async throws -> (text: String, title: String?) {
         guard PageRoute.route(for: url) != nil else { throw LoadError.unsupported }
         let webView = makeWebView()
         self.webView = webView
@@ -85,25 +121,24 @@ final class PageLoader: NSObject, WKNavigationDelegate {
         defer { close() }
         webView.load(URLRequest(url: url))
 
-        let deadline = Date().addingTimeInterval(Self.timeout)
+        let deadline = Date().addingTimeInterval(timeout)
         var best = ""
         var settleDeadline: Date?
         while Date() < deadline {
             try await Task.sleep(nanoseconds: Self.pollInterval)
             if let error = navigationError { throw LoadError.failed(error.localizedDescription) }
-            guard let page = await extract(.generic, in: webView)?.generic else { continue }
-            let text = ModelReading.text(of: page)
-            // Content that comes late: wait until the text stops growing for a moment.
+            guard let text = await read(webView) else { continue }
             if text.count > best.count {
                 best = text
-                settleDeadline = Date().addingTimeInterval(1.5)
+                // Little text is often a frame that loads its content later.
+                settleDeadline = Date().addingTimeInterval(text.count < 1000 ? 5 : 1.5)
             } else if let end = settleDeadline, Date() > end {
                 break
             } else if settleDeadline == nil {
                 settleDeadline = Date().addingTimeInterval(4)
             }
         }
-        guard !best.isEmpty else { throw LoadError.noTracks }
+        guard !best.isEmpty else { throw LoadError.noText }
         let title = try? await webView.evaluateJavaScript("document.title") as? String
         return (best, PlayerState.validText(title))
     }
@@ -155,6 +190,44 @@ final class PageLoader: NSObject, WKNavigationDelegate {
     }
 
     func cancel() { close() }
+
+    /// All the text of the page, one line per block. Without regard to CSS: a page that
+    /// shows its entries with an animation hides them in a web view that nobody sees.
+    /// An element in a group of at least three like elements (same tag and first class)
+    /// starts with a line of its own: `ConcertReading.groupMark` and its depth.
+    /// Also the JSON-LD blocks of the page.
+    private static let wholeTextScript = """
+        (() => {
+          if (!document.body) return null;
+          const skip = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'IFRAME', 'CANVAS', 'SELECT']);
+          const block = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|BR|BUTTON|DD|DETAILS|DIALOG|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TABLE|TBODY|TD|TH|TR|UL)$/;
+          const kind = (el) => el.tagName + '.' + (el.classList[0] || '');
+          const lines = [];
+          let line = '';
+          const flush = () => { const t = line.replace(/\\s+/g, ' ').trim(); if (t) lines.push(t); line = ''; };
+          const walk = (node, depth) => {
+            const counts = new Map();
+            for (const child of node.children) counts.set(kind(child), (counts.get(kind(child)) || 0) + 1);
+            for (const child of node.childNodes) {
+              if (child.nodeType === 3) { line += child.nodeValue; continue; }
+              if (child.nodeType !== 1) continue;
+              const tag = child.tagName.toUpperCase();
+              if (skip.has(tag)) continue;
+              const isBlock = block.test(tag);
+              const inGroup = counts.get(kind(child)) >= 3;
+              if (isBlock || inGroup) flush();
+              if (inGroup) lines.push('\\u001E' + depth);
+              walk(child, depth + 1);
+              if (isBlock || inGroup) flush();
+            }
+          };
+          walk(document.body, 0);
+          flush();
+          const structuredData = [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent);
+          const meta = document.querySelector('meta[property="og:site_name"], meta[name="application-name"]');
+          return { text: lines.join('\\n'), structuredData, siteName: meta ? meta.content : null };
+        })()
+        """
 
     private func close() {
         webView?.stopLoading()

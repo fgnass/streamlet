@@ -132,9 +132,15 @@ struct MenuBarView: View {
     @AppStorage("songInfoWidth") private var songInfoWidth: Double = 100
     @AppStorage("fixedSongInfoWidth") private var fixedSongInfoWidth = false
     @State private var widthUpdateTask: DispatchWorkItem?
+    @ObservedObject private var concerts = ConcertStore.shared
 
     private var shouldShowMenuBar: Bool {
         return enableMenuBarItem
+    }
+
+    /// A ticket when the artist that plays now plays soon in the city of the user
+    private var shouldShowConcert: Bool {
+        shouldShowMenuBar && playerState.hasTrack && concerts.nextPlayingConcert != nil
     }
 
     private var shouldShowIconSlot: Bool {
@@ -218,6 +224,10 @@ struct MenuBarView: View {
         }
 
 
+        if shouldShowConcert {
+            width += 6 + 14
+        }
+
         if shouldShowProgress {
             width += 8 + Self.progressWidth
         }
@@ -289,6 +299,14 @@ struct MenuBarView: View {
                             }
                             // The text of the system (the clock, for example) sits 1 point above the middle.
                             .offset(y: -1)
+                        }
+
+                        if shouldShowConcert {
+                            Color.clear.frame(width: 6)
+                            Image(systemName: "ticket.fill")
+                                .font(.system(size: 11))
+                                .frame(width: 14)
+                                .offset(y: -1)
                         }
 
                         if shouldShowProgress {

@@ -79,6 +79,22 @@ covers of the found tracks from the image servers of that service (for example
 cdn-images.dzcdn.net, i.scdn.co or googleusercontent.com). The imported tracks
 and the search results stay in `~/Library/Application Support/Streamlet`.
 
+When you choose a city in the concerts window (menu bar item → right-click → Concerts…),
+Streamlet reads the concert sources in a hidden web view: the concert calendar of Byte FM
+(byte.fm), and the pages that you add under Sources, for example the programmes of venues.
+It reads a source when Streamlet starts or the window opens and the last reading of the
+source is older than 12 hours. When a page has schema.org data about its events, Streamlet
+takes the concerts from it. Else the language model of Apple Intelligence reads the text of
+the page on your Mac; the text goes nowhere. It compares the artist of the track that plays
+with these concerts on your Mac. The concerts stay in `~/Library/Application Support/Streamlet`.
+Before you choose a city, Streamlet reads no concerts. When you are signed in to Deezer, Streamlet also reads your favorite songs and
+artists from deezer.com once a day, to show which concerts you can like. To find the artists
+of the concerts in your city, their related artists, their most played tracks and their
+genres, it sends their names to api.deezer.com, without cookies. Their pictures come from
+cdn-images.dzcdn.net. A click on play puts these tracks into Deezer's player in the open
+page, after the track that plays now. Your favorites go nowhere: Streamlet compares them on your
+Mac and keeps them in the same folder.
+
 To sign out of all services: menu bar item → right-click → Clear Website Data….
 
 ## Build

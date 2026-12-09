@@ -36,6 +36,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
     private lazy var contextMenu = makeContextMenu()
     var settingsWindow: NSWindow?
     var queueWindow: NSWindow?
+    var concertsWindow: NSWindow?
     @MainActor lazy var importModel = ImportModel()
     var streamingWindow: NSWindow?
     var playerState: PlayerState!
@@ -51,6 +52,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         setvbuf(stdout, nil, _IOLBF, 0)
         PreviewRenderer.runIfRequested()
         PageLoader.runIfRequested()
+        ConcertStore.runIfRequested()
+        ConcertModelReader.runIfRequested()
         CastController.shared.runDebugIfRequested()
         #endif
         playerState = PlayerState()
@@ -60,7 +63,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         }
         setupMenuBar()
         setupPlayers()
-        MainActor.assumeIsolated { setupFeeds() }
+        MainActor.assumeIsolated {
+            setupFeeds()
+            setupConcerts()
+        }
         #if STREAMLET_BRIDGE
         MainActor.assumeIsolated { DebugBridge.shared.start(self) }
         #endif
@@ -182,6 +188,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
         _ = add("Show Miniplayer", #selector(menuToggleMiniPlayer))
         _ = add("Change Service…", #selector(menuChangeService))
         _ = add("Import Tracks…", #selector(menuOpenQueue))
+        _ = add("Concerts…", #selector(menuOpenConcerts))
         if CastController.isSupported {
             let cast = menu.addItem(withTitle: "Cast To", action: nil, keyEquivalent: "")
             cast.submenu = CastDeviceMenu.shared.makeMenu()
@@ -205,6 +212,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
     @objc private func menuChangeService() { DispatchQueue.main.async { self.changeService() } }
     @objc private func menuClearServiceData() { DispatchQueue.main.async { self.clearServiceData() } }
     @objc private func menuOpenQueue() { DispatchQueue.main.async { MainActor.assumeIsolated { self.openQueue() } } }
+    @objc private func menuOpenConcerts() { DispatchQueue.main.async { MainActor.assumeIsolated { self.openConcerts() } } }
     @objc private func menuOpenSettings() { DispatchQueue.main.async { self.openSettings() } }
     @objc private func menuQuit() { quitApp() }
 
@@ -296,6 +304,51 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
             self?.playerState.isShowingServiceChooserOverlay = false
             self?.openWebPlayer()
         }
+    }
+
+    // MARK: - Concerts
+
+    @MainActor private func setupConcerts() {
+        let store = ConcertStore.shared
+        // The player shows when the artist that plays now plays soon in the city of the user.
+        playerState.$currentTrack.combineLatest(playerState.$isConnectedToService)
+            .map { track, isConnected -> String? in
+                guard isConnected, track != PlayerState.emptyTrack else { return nil }
+                return track.artist
+            }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { artist in MainActor.assumeIsolated { store.setPlayingArtist(artist) } }
+            .store(in: &cancellables)
+        // Only after the user has chosen a city: before, Streamlet reads no concerts.
+        if store.city != nil { store.refreshIfStale() }
+    }
+
+    /// The window with the coming concerts in the city of the user
+    @MainActor func openConcerts() {
+        playerPanel?.close()
+        showInDock()
+        if concertsWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 620, height: 640),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Concerts"
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.backgroundColor = Theme.panelNS
+            window.contentView = NSHostingView(rootView: ConcertsView(store: ConcertStore.shared))
+            window.setFrameAutosaveName("StreamletConcerts")
+            if !window.setFrameUsingName("StreamletConcerts") { window.center() }
+            window.delegate = self
+            concertsWindow = window
+        }
+        concertsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// The window to import tracks from a page, with the list of imported tracks.
@@ -400,7 +453,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, PlayerDele
     }
 
     func windowWillClose(_ notification: Notification) {
-        if notification.object as? NSWindow == queueWindow, streamingWindow?.isVisible != true {
+        if let window = notification.object as? NSWindow, window == queueWindow || window == concertsWindow,
+           streamingWindow?.isVisible != true {
             NSApp.setActivationPolicy(.accessory)
         }
         if notification.object as? NSWindow == settingsWindow {
