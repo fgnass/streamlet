@@ -79,7 +79,7 @@ enum SpotifyPage {
 
         let cachedAPI = null;
 
-        // The player's own services (RootlistAPI, PlaylistAPI, PlayerAPI, ...) are in a
+        // The player's own services (PlayerAPI, ...) are in a
         // registry that a React context gives to the components.
         let registry = null;
         function platformAPI(name) {
@@ -108,34 +108,6 @@ enum SpotifyPage {
             return symbol ? registry.resolve(symbol) : null;
         }
 
-        // The user's own private playlist with the title: the saved one, else the first one.
-        // Playlists in folders count too.
-        async function findPlaylist(title, savedURI) {
-            const rootlist = platformAPI('RootlistAPI');
-            if (!rootlist) throw new Error('Spotify is not ready. Wait until the page has loaded.');
-            const all = [];
-            (function collect(items) {
-                (items || []).forEach(function(item) {
-                    if (item.type === 'folder') collect(item.items);
-                    else if (item.type === 'playlist') all.push(item);
-                });
-            })((await rootlist.getContents()).items);
-            const own = all.filter(function(p) { return p.isOwnedBySelf && p.name === title && !p.isPublished; });
-            return own.find(function(p) { return p.uri === savedURI; }) || own[0] || null;
-        }
-
-        async function playlistTracks(uri) {
-            const playlists = platformAPI('PlaylistAPI');
-            const uris = [];
-            for (let offset = 0; offset < 10000; offset += 500) {
-                const page = await playlists.getContents(uri, { offset: offset, limit: 500 });
-                const items = (page && page.items) || [];
-                items.forEach(function(item) { if (item && item.uri) uris.push(item.uri); });
-                if (items.length < 500) break;
-            }
-            return uris;
-        }
-
         window.__streamletSpotify = {
             // The URIs of the tracks that the user queued (not the rest of the album or playlist).
             queued: async function() {
@@ -145,37 +117,12 @@ enum SpotifyPage {
                 return { ids: ((queue && queue.queued) || []).map(function(t) { return t && t.uri; }).filter(Boolean) };
             },
 
-            // The tracks of the playlist, or no playlist when there is none yet.
-            playlistContents: async function(title, savedURI) {
-                const playlist = await findPlaylist(title, savedURI);
-                if (!playlist) return { ids: [] };
-                return { playlist: playlist.uri, ids: await playlistTracks(playlist.uri) };
-            },
-
-            // Adds the tracks that are not in the playlist yet. Makes the playlist (private:
-            // not on the profile) when there is none.
-            addToPlaylist: async function(uris, title, savedURI) {
-                const rootlist = platformAPI('RootlistAPI'), playlists = platformAPI('PlaylistAPI');
-                if (!rootlist || !playlists) return { error: 'Spotify is not ready. Wait until the page has loaded.' };
-                let playlist = await findPlaylist(title, savedURI);
-                let uri = playlist && playlist.uri;
-                if (!uri) {
-                    uri = await rootlist.createPlaylist(title, { before: 'start' });
-                    if (!uri) return { error: 'Spotify did not make the playlist.' };
-                    await rootlist.setPublishedState(uri, false);
-                }
-                const present = new Set(await playlistTracks(uri));
-                const missing = Array.from(new Set(uris)).filter(function(u) { return !present.has(u); });
-                if (missing.length) await playlists.add(uri, missing, { after: 'end' });
-                const now = new Set(await playlistTracks(uri));
-                return { playlist: uri, addedIDs: uris.filter(function(u) { return now.has(u); }) };
-            },
-
-            // Opens a playlist in the player, without a reload.
-            showPlaylist: function(uri) {
-                const id = String(uri).split(':').pop();
-                history.pushState(null, '', '/playlist/' + id);
-                window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+            // Removes the tracks that the user queued. The album or playlist that plays stays.
+            clearQueue: async function() {
+                const player = platformAPI('PlayerAPI');
+                if (!player || typeof player.clearQueue !== 'function') return { error: 'Spotify is not ready. Wait until the page has loaded.' };
+                await player.clearQueue();
+                return {};
             },
 
             // Returns the JSON answer as text.

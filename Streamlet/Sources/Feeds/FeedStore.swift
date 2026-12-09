@@ -2,10 +2,10 @@ import Foundation
 import StreamletFeeds
 import WebKit
 
-/// The tracks from web pages that wait to go to the open service, and what is in its queue
-/// and its "Streamlet" playlist. Tracks are found in the open service when needed, and the
-/// result is cached. Then they go into the queue of the service's own player or into the
-/// playlist. Whether a track is there, Streamlet reads from the service page itself.
+/// The tracks from web pages that wait to go to the open service, and what is in its queue.
+/// Tracks are found in the open service when needed, and the result is cached. Then they go
+/// into the queue of the service's own player. Whether a track is there, Streamlet reads
+/// from the service page itself.
 /// Waiting tracks and cache are saved in Application Support.
 @MainActor
 final class FeedStore: ObservableObject {
@@ -24,7 +24,7 @@ final class FeedStore: ObservableObject {
 
     /// The tracks that wait to go to the open service
     @Published private(set) var entries: [QueueEntry] = []
-    /// What the queue and the playlist of the open service have now
+    /// What the queue of the open service has now
     @Published private(set) var contents: ServiceContents?
     @Published private(set) var cache = ResolverCache()
     @Published private(set) var resolvingID: UUID?
@@ -32,8 +32,6 @@ final class FeedStore: ObservableObject {
     /// The last problem when tracks went to the service, for the window to show.
     @Published var sendError: String?
     /// Which tracks of an album go to the queue. Saved in the user defaults.
-    /// The open service has a "Streamlet" playlist that Streamlet can add to.
-    var canAddToPlaylist: Bool { service.map(ServicePlaylist.supports) ?? false }
 
     @Published var albumSelection: AlbumSelection {
         didSet { UserDefaults.standard.set(albumSelection.rawValue, forKey: "albumSelection") }
@@ -108,9 +106,6 @@ final class FeedStore: ObservableObject {
         }
     }
 
-    /// True when Streamlet knows the "Streamlet" playlist of the open service
-    var canShowPlaylist: Bool { service.map(ServicePlaylist.isKnown) ?? false }
-
     /// Shows the player with the queue of the open service.
     func showQueue() {
         guard let service else { return }
@@ -120,12 +115,44 @@ final class FeedStore: ObservableObject {
         }
     }
 
-    /// Shows the player with the "Streamlet" playlist of the open service.
-    func showPlaylist() {
+    /// True when Streamlet can empty the queue of the open service
+    var canClearQueue: Bool { service.map(ServiceQueue.canClear) ?? false }
+
+    /// Empties the queue of the open service. The current track keeps playing.
+    func clearQueue() {
         guard let service else { return }
+        sendError = nil
+        Task {
+            do {
+                try await ServiceQueue.clear(service: service, in: serviceWebView?())
+            } catch {
+                sendError = error.localizedDescription
+            }
+            // Spotify tells the new queue a moment later.
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            refreshContents()
+        }
+    }
+
+    /// The page of the item in the open service: the track or the album. Nil while the item
+    /// is not found yet.
+    func servicePage(of item: QueueItem) -> URL? {
+        guard let service else { return nil }
+        let links = entries.first { $0.item == item }?.knownLinks ?? []
+        if let link = knownLink(in: links, for: service) { return link.url }
+        switch cache.result(for: item, service: service) {
+        case .track(let hit): return hit.url
+        case .album(let album, _): return album.url
+        case .notFound, nil: return nil
+        }
+    }
+
+    /// Shows the track or the album in the player of the open service.
+    func open(_ item: QueueItem) {
+        guard let service, let url = servicePage(of: item) else { return }
         showPlayer?()
         Task {
-            do { try await ServicePlaylist.show(service: service, in: serviceWebView?()) } catch { sendError = error.localizedDescription }
+            do { try await ServiceQueue.open(url, service: service, in: serviceWebView?()) } catch { sendError = error.localizedDescription }
         }
     }
 
@@ -136,7 +163,7 @@ final class FeedStore: ObservableObject {
 
     // MARK: What the service has
 
-    /// Reads the queue and the playlist from the service page again.
+    /// Reads the queue from the service page again.
     func refreshContents() {
         guard contentsTask == nil else {
             contentsAgain = true
@@ -147,12 +174,8 @@ final class FeedStore: ObservableObject {
             guard let self else { return }
             let webView = self.serviceWebView?()
             let queue = try? await ServiceQueue.contents(service: service, in: webView)
-            var playlist: Set<String>?
-            if ServicePlaylist.supports(service) {
-                playlist = try? await ServicePlaylist.contents(service: service, in: webView)
-            }
             if self.service == service {
-                self.contents = ServiceContents(service: service, queue: queue, playlist: playlist)
+                self.contents = ServiceContents(service: service, queue: queue)
             }
             self.contentsTask = nil
             if self.contentsAgain {
@@ -162,11 +185,10 @@ final class FeedStore: ObservableObject {
         }
     }
 
-    /// How many tracks of the item the queue or the playlist has, of how many. Nil while
-    /// the item is not found yet, or while Streamlet does not know the queue or the playlist.
-    func presence(of item: QueueItem, in destination: Destination) -> (count: Int, total: Int)? {
-        guard let service, let contents, contents.service == service,
-              let ids = destination == .queue ? contents.queue : contents.playlist,
+    /// How many tracks of the item the queue has, of how many. Nil while the item is not
+    /// found yet, or while Streamlet does not know the queue.
+    func presence(of item: QueueItem) -> (count: Int, total: Int)? {
+        guard let service, let contents, contents.service == service, let ids = contents.queue,
               let tracks = trackIDs(of: item, service: service), !tracks.isEmpty else { return nil }
         return (tracks.filter(ids.contains).count, tracks.count)
     }
@@ -182,22 +204,21 @@ final class FeedStore: ObservableObject {
 
     // MARK: Adding
 
-    /// The tracks of a page go to the queue or the playlist of the open service, each as soon
-    /// as it is found. Returns the new entries.
+    /// The tracks of a page go to the queue of the open service, each as soon as it is found.
+    /// Returns the new entries.
     @discardableResult
-    func add(_ candidates: [Candidate], from origin: Origin, to destination: Destination) -> [QueueEntry] {
+    func add(_ candidates: [Candidate], from origin: Origin) -> [QueueEntry] {
         guard let service else { return [] }
         sendError = nil
-        // The queue is in the player: the user sees it grow. A playlist changes in the account.
-        if destination == .queue { showPlayer?() }
+        // The queue is in the player: the user sees it grow.
+        showPlayer?()
         var new: [QueueEntry] = []
         var seen = Set<QueueItem>()
         for candidate in candidates where seen.insert(candidate.item).inserted {
             if let index = entries.firstIndex(where: { $0.item == candidate.item }) {
-                // A track that waits already goes to the new place. A search that failed
+                // A track that waits already goes to the open service. A search that failed
                 // before gets a new try.
                 entries[index].sendTo = service
-                entries[index].destination = destination
                 // A page can know the track in a service, for example from an embedded player.
                 for link in candidate.knownLinks where !entries[index].knownLinks.contains(where: { $0.service == link.service }) {
                     entries[index].knownLinks.append(link)
@@ -207,7 +228,7 @@ final class FeedStore: ObservableObject {
                 var entryOrigin = origin
                 entryOrigin.offset = candidate.offset
                 new.append(QueueEntry(item: candidate.item, knownLinks: candidate.knownLinks, origin: entryOrigin,
-                                      sendTo: service, destination: destination))
+                                      sendTo: service))
             }
         }
         entries += new
@@ -233,13 +254,11 @@ final class FeedStore: ObservableObject {
             }
             break
         }
-        guard let first = ready.first else { return }
-        // One destination at a time, in list order.
-        let destination = entries[first].destination
-        let sending = ready.map { entries[$0] }.prefix { $0.destination == destination }.map { $0 }
+        guard !ready.isEmpty else { return }
+        let sending = ready.map { entries[$0] }
         // The track ids of each entry: an album has several. Tracks that are there already
         // do not go again.
-        let present = (destination == .queue ? contents?.queue : contents?.playlist) ?? []
+        let present = contents?.service == service ? contents?.queue ?? [] : []
         var trackIDs: [UUID: [String]] = [:]
         for entry in sending {
             trackIDs[entry.id] = result(of: entry, service: service).map {
@@ -252,20 +271,15 @@ final class FeedStore: ObservableObject {
             do {
                 var added = Set<String>()
                 if !ids.isEmpty {
-                    switch destination {
-                    case .queue: added = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
-                    case .playlist: added = try await ServicePlaylist.add(ids, service: service, in: self.serviceWebView?())
-                    }
+                    added = try await ServiceQueue.add(ids, service: service, in: self.serviceWebView?())
                 }
-                let missed = self.finishSending(sending, trackIDs: trackIDs, added: added.union(present), to: service,
-                                                destination: destination)
+                let missed = self.finishSending(sending, trackIDs: trackIDs, added: added.union(present), to: service)
                 if missed > 0 {
-                    let place = destination == .queue ? "the \(service.name) queue" : "the “\(ServicePlaylist.title)” playlist"
-                    self.sendError = "\(missed) of the tracks did not go to \(place). Try again."
+                    self.sendError = "\(missed) of the tracks did not go to the \(service.name) queue. Try again."
                 }
             } catch {
                 self.sendError = error.localizedDescription
-                self.finishSending(sending, trackIDs: trackIDs, added: [], to: service, destination: destination)
+                self.finishSending(sending, trackIDs: trackIDs, added: [], to: service)
             }
             self.sendTask = nil
             // More entries can be ready now.
@@ -278,21 +292,16 @@ final class FeedStore: ObservableObject {
     /// completely.
     @discardableResult
     private func finishSending(_ sending: [QueueEntry], trackIDs: [UUID: [String]], added: Set<String>,
-                               to service: ServiceID, destination: Destination) -> Int {
-        // The user can choose the other destination while the request runs: then the
-        // entry waits for that one.
+                               to service: ServiceID) -> Int {
         let done = Set(sending.map(\.id))
         let missed = sending.filter { entry in
             let tracks = trackIDs[entry.id] ?? []
             return !tracks.isEmpty && !tracks.allSatisfy(added.contains)
         }.count
-        entries.removeAll { done.contains($0.id) && $0.sendTo == service && $0.destination == destination }
+        entries.removeAll { done.contains($0.id) && $0.sendTo == service }
         // What the service took counts at once. The page tells the rest.
         if var contents, contents.service == service {
-            switch destination {
-            case .queue: contents.queue = (contents.queue ?? []).union(added)
-            case .playlist: contents.playlist = (contents.playlist ?? []).union(added)
-            }
+            contents.queue = (contents.queue ?? []).union(added)
             self.contents = contents
         }
         saveQueue()
@@ -456,11 +465,9 @@ final class FeedStore: ObservableObject {
     private func saveCache() { save(cache, to: "resolver-cache.json") }
 }
 
-/// The track ids in the queue and the "Streamlet" playlist of a service, as its page tells.
+/// The track ids in the queue of a service, as its page tells.
 struct ServiceContents: Equatable {
     var service: ServiceID
     /// Nil when Streamlet cannot read the queue
     var queue: Set<String>?
-    /// Nil when the service has no playlist that Streamlet can read
-    var playlist: Set<String>?
 }

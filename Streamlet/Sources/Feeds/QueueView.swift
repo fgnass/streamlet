@@ -124,11 +124,11 @@ final class ImportModel: ObservableObject {
         modelState = .idle
     }
 
-    /// The tracks go into the queue or the playlist of the open service, each as soon as it
-    /// is found. The preview stays and shows how far they are.
-    func add(to store: FeedStore, destination: Destination) {
+    /// The tracks go into the queue of the open service, each as soon as it is found. The
+    /// preview stays and shows how far they are.
+    func add(to store: FeedStore) {
         guard let preview else { return }
-        store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle), to: destination)
+        store.add(preview.candidates, from: Origin(pageURL: preview.pageURL, pageTitle: preview.pageTitle))
         error = nil
     }
 }
@@ -358,20 +358,20 @@ private struct PreviewList: View {
                     .buttonStyle(PillButtonStyle(kind: .plain))
                     .keyboardShortcut(.cancelAction)
                     .focusable(false)
-                SendButtons(store: store, disabled: false) { model.add(to: store, destination: $0) }
+                SendButtons(store: store, disabled: false) { model.add(to: store) }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
     }
 
-    /// True when the tracks of the preview are in the queue or the playlist, or wait for one
+    /// True when the tracks of the preview are in the queue, or wait for it
     private var previewIsAdded: Bool {
         guard let service = store.service else { return false }
         let shown = store.available(preview.candidates)
         return !shown.isEmpty && shown.allSatisfy { candidate in
             store.entries.contains { $0.item == candidate.item && $0.sendTo == service }
-                || [Destination.queue, .playlist].contains { store.presence(of: candidate.item, in: $0).map { $0.count == $0.total } ?? false }
+                || (store.presence(of: candidate.item).map { $0.count == $0.total } ?? false)
         }
     }
 
@@ -469,22 +469,14 @@ private struct AlbumSelectionPicker: View {
     }
 }
 
-/// The two ways to add tracks: into the queue of the player, or into the "Streamlet"
-/// playlist, which keeps them when the queue changes.
+/// Adds the tracks to the queue of the player.
 private struct SendButtons: View {
     @ObservedObject var store: FeedStore
     let disabled: Bool
-    let action: (Destination) -> Void
+    let action: () -> Void
 
     var body: some View {
-        if store.canAddToPlaylist {
-            Button("Add to Playlist") { action(.playlist) }
-                .buttonStyle(PillButtonStyle(kind: .secondary))
-                .focusable(false)
-                .help("Adds the tracks to the “\(ServicePlaylist.title)” playlist in your \(store.service?.name ?? "") account. They stay there when the queue changes. Streamlet makes it when it is not there.")
-                .disabled(disabled)
-        }
-        Button("Enqueue") { action(.queue) }
+        Button("Enqueue") { action() }
             .buttonStyle(PillButtonStyle())
             .keyboardShortcut(.defaultAction)
             .focusable(false)
@@ -498,6 +490,7 @@ private struct SendButtons: View {
 private struct ServiceMenu: View {
     @ObservedObject var store: FeedStore
     @State private var pending: ServiceID?
+    @State private var confirmsClear = false
 
     var body: some View {
         Menu {
@@ -513,9 +506,8 @@ private struct ServiceMenu: View {
             if let service = store.service {
                 Divider()
                 Button("Show Queue in \(service.name)") { store.showQueue() }
-                if store.canAddToPlaylist {
-                    Button("Show Playlist “\(ServicePlaylist.title)” in \(service.name)") { store.showPlaylist() }
-                        .disabled(!store.canShowPlaylist)
+                if store.canClearQueue {
+                    Button("Clear Queue in \(service.name)…") { confirmsClear = true }
                 }
             }
         } label: {
@@ -541,6 +533,14 @@ private struct ServiceMenu: View {
             Button("Cancel", role: .cancel) { pending = nil }
         } message: {
             Text("The playback in \(store.service?.name ?? "the player") stops.")
+        }
+        .confirmationDialog("Clear the queue in \(store.service?.name ?? "the player")?", isPresented: $confirmsClear) {
+            Button("Clear Queue", role: .destructive) { store.clearQueue() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(store.service == .deezer
+                 ? "Deezer removes all tracks of the queue, also those of the album or playlist that plays. The current track keeps playing."
+                 : "Spotify removes the tracks that you added to the queue. The current track keeps playing.")
         }
     }
 
@@ -674,8 +674,11 @@ private struct EntryRow<Status: View>: View {
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundColor(Look.muted)
             }
+            // At least as wide as a dot, wider for tags. The space at the right keeps the
+            // status clear of the scroll bar.
             status()
-                .frame(width: 16)
+                .frame(minWidth: 16, alignment: .trailing)
+                .padding(.trailing, 8)
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 6)
@@ -746,66 +749,26 @@ private struct ItemStatus: View {
 
     var body: some View {
         let entry = store.entries.first { $0.item == item }
-        let queue = store.presence(of: item, in: .queue)
-        let playlist = store.presence(of: item, in: .playlist)
+        let queue = store.presence(of: item)
         if let entry, store.isWaiting(entry) {
             let state = store.state(of: entry)
             if state == .notFound || state == .failed {
                 StateIcon(state: state, serviceName: store.service?.name)
             } else {
                 ProgressView().controlSize(.mini)
-                    .help(entry.destination == .queue ? "Goes to the queue when found" : "Goes to the playlist when found")
+                    .help("Goes to the queue when found")
             }
-        } else if isPartial(queue) || isPartial(playlist) {
-            // A tag for each place: the queue, the playlist, or both. A tag with only a frame and
-            // a count when only some tracks of an album are there.
-            HStack(spacing: 4) {
-                presenceTag("Queue", queue)
-                presenceTag("Playlist", playlist)
-            }
-            .fixedSize()
-            .padding(.trailing, 14)
-            .help(presenceText(queue: queue, playlist: playlist))
+        } else if let queue, queue.count > 0 {
+            // Green: red or orange looks like an error. An open circle when only some
+            // tracks of an album are there.
+            Image(systemName: queue.count == queue.total ? "checkmark.circle.fill" : "checkmark.circle")
+                .foregroundColor(.green)
+                .help(queue.count == queue.total
+                      ? "In the \(store.service?.name ?? "") queue"
+                      : "\(queue.count) of \(queue.total) tracks in the \(store.service?.name ?? "") queue")
         } else {
             newDot
         }
-    }
-
-    /// "✓ Queue" when the item is there, "Queue 3/10" when only some tracks of an album are.
-    /// Gray, with a green check mark: red or orange looks like an error.
-    @ViewBuilder
-    private func presenceTag(_ name: String, _ presence: (count: Int, total: Int)?) -> some View {
-        if let presence, presence.count > 0 {
-            let isComplete = presence.count == presence.total
-            HStack(spacing: 3) {
-                if isComplete {
-                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundColor(.green)
-                }
-                Text(isComplete ? name : "\(name) \(presence.count)/\(presence.total)")
-                    .monospacedDigit()
-                    .foregroundColor(Look.text.opacity(0.85))
-            }
-            .font(.system(size: 10, weight: .medium))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(Look.fill))
-        }
-    }
-
-    private func isPartial(_ presence: (count: Int, total: Int)?) -> Bool {
-        presence.map { $0.count > 0 } ?? false
-    }
-
-    /// "In the Deezer queue and the “Streamlet” playlist", "3 of 10 tracks in the Deezer queue"
-    private func presenceText(queue: (count: Int, total: Int)?, playlist: (count: Int, total: Int)?) -> String {
-        let name = store.service?.name ?? "the service"
-        func part(_ presence: (count: Int, total: Int)?, _ place: String) -> String? {
-            guard let presence, presence.count > 0 else { return nil }
-            return presence.count == presence.total ? "in " + place : "\(presence.count) of \(presence.total) tracks in " + place
-        }
-        let text = [part(queue, "the \(name) queue"), part(playlist, "the “\(ServicePlaylist.title)” playlist")]
-            .compactMap { $0 }.joined(separator: ", ")
-        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     @ViewBuilder
@@ -1065,13 +1028,16 @@ private struct SourceItemsView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .contextMenu(forSelectionType: RowID.self) { ids in
-                    Button("Enqueue") { add(ids, to: .queue) }
+                    Button("Enqueue") { add(ids) }
                         .disabled(!store.canSend)
-                    if store.canAddToPlaylist {
-                        Button("Add to Playlist") { add(ids, to: .playlist) }
+                    // One item: its page in the player
+                    if ids.count == 1, let item = ids.first?.item {
+                        Divider()
+                        Button(item.isAlbum ? "Open Album" : "Open Track") { store.open(item) }
+                            .disabled(store.servicePage(of: item) == nil)
                     }
                 } primaryAction: { ids in
-                    if store.canSend { add(ids, to: .queue) }
+                    if store.canSend { add(ids) }
                 }
             }
             Hairline()
@@ -1170,7 +1136,7 @@ private struct SourceItemsView: View {
             Text(scopeText)
                 .font(.system(size: 12))
                 .foregroundColor(Look.muted)
-            SendButtons(store: store, disabled: targetIDs.isEmpty) { add(targetIDs, to: $0) }
+            SendButtons(store: store, disabled: targetIDs.isEmpty) { add(targetIDs) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -1214,12 +1180,12 @@ private struct SourceItemsView: View {
         return "\(count) new from \(from) \(from == 1 ? "source" : "sources")"
     }
 
-    /// Adds tracks to the queue or the playlist in page order, each source with its own origin.
-    private func add(_ ids: Set<RowID>, to destination: Destination) {
+    /// Adds tracks to the queue in page order, each source with its own origin.
+    private func add(_ ids: Set<RowID>) {
         for source in shownSources {
             let chosen = rows(of: source).filter { ids.contains($0.id) }.map(\.candidate)
             guard !chosen.isEmpty else { continue }
-            store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title), to: destination)
+            store.add(chosen, from: Origin(pageURL: source.url, pageTitle: source.title))
             sources.markSeen(chosen.map(\.item), in: source.id)
         }
         selection = []

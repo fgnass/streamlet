@@ -122,35 +122,27 @@ public struct Candidate: Codable, Hashable {
     }
 }
 
-/// Where an entry goes in a service: the queue of its web player, or the "Streamlet"
-/// playlist in the user's account
-public enum Destination: String, Codable, Hashable {
-    case queue, playlist
-}
-
 public struct QueueEntry: Codable, Hashable, Identifiable {
     public var id: UUID
     public var item: QueueItem
     public var knownLinks: [ServiceLink]
     public var origin: Origin
     public var addedAt: Date
-    /// The service that gets the entry as soon as it is found there, and where it goes.
+    /// The service whose queue gets the entry as soon as it is found there
     public var sendTo: ServiceID?
-    public var destination: Destination
 
     public init(id: UUID = UUID(), item: QueueItem, knownLinks: [ServiceLink] = [], origin: Origin,
-                addedAt: Date = Date(), sendTo: ServiceID? = nil, destination: Destination = .queue) {
+                addedAt: Date = Date(), sendTo: ServiceID? = nil) {
         self.id = id
         self.item = item
         self.knownLinks = knownLinks
         self.origin = origin
         self.addedAt = addedAt
         self.sendTo = sendTo
-        self.destination = destination
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, item, knownLinks, origin, addedAt, sendTo, destination
+        case id, item, knownLinks, origin, addedAt, sendTo
     }
 
     public init(from decoder: Decoder) throws {
@@ -161,6 +153,5 @@ public struct QueueEntry: Codable, Hashable, Identifiable {
         origin = try container.decode(Origin.self, forKey: .origin)
         addedAt = try container.decodeIfPresent(Date.self, forKey: .addedAt) ?? Date()
         sendTo = try container.decodeIfPresent(ServiceID.self, forKey: .sendTo)
-        destination = try container.decodeIfPresent(Destination.self, forKey: .destination) ?? .queue
     }
 }

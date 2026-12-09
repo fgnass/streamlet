@@ -18,10 +18,12 @@ import WebKit
 ///   GET  /screenshot            PNG of the page
 ///   POST /navigate              body: URL. Loads the page (playback stops).
 ///   POST /click?x=<x>&y=<y>     a real mouse click, in points from the top left of the page
-///   POST /import?send=<dest>    body: URL of a page. Reads its tracks; send: queue (or 1) or playlist sends them
+///   POST /import?send=1         body: URL of a page. Reads its tracks; with send, they go to the queue
 ///   POST /service               body: URL of a service. Opens it in the web player
 ///   GET  /feeds                 the list of imported tracks and their state
-///   POST /show                  body: queue or playlist. Shows it in the player
+///   POST /show                  Shows the queue in the player
+///   POST /clear-queue           Empties the queue, like "Clear Queue" without the question
+///   POST /open                  body: URL of a track or an album. Opens it in the player
 @MainActor
 final class DebugBridge {
     static let shared = DebugBridge()
@@ -160,8 +162,7 @@ final class DebugBridge {
         case ("POST", "/navigate"): return navigate(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/click"): return click(request.query)
         case ("POST", "/import"):
-            let send = request.query["send"].map { $0 == "playlist" ? Destination.playlist : .queue }
-            return await importTracks(String(decoding: request.body, as: UTF8.self), send: send)
+            return await importTracks(String(decoding: request.body, as: UTF8.self), send: request.query["send"] != nil)
         case ("GET", "/feeds"): return feeds()
         case ("POST", "/service"): return openService(String(decoding: request.body, as: UTF8.self))
         case ("GET", "/menubar"): return menuBar()
@@ -171,12 +172,18 @@ final class DebugBridge {
         case ("POST", "/chooser"): return showChooser()
         case ("POST", "/queue"): return openQueue(String(decoding: request.body, as: UTF8.self))
         case ("POST", "/show"):
-            // body: queue or playlist. Like the items in the service menu of the import window.
-            switch String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) {
-            case "queue": FeedStore.shared.showQueue()
-            case "playlist": FeedStore.shared.showPlaylist()
-            default: return .error("need queue or playlist")
-            }
+            // Like "Show Queue" in the service menu of the import window
+            FeedStore.shared.showQueue()
+            return .json(["ok": true])
+        case ("POST", "/clear-queue"):
+            // Like "Clear Queue" in the service menu, without the question
+            FeedStore.shared.clearQueue()
+            return .json(["ok": true])
+        case ("POST", "/open"):
+            // body: a URL of a track or an album in the open service, like "Open Track"
+            guard let url = URL(string: String(decoding: request.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)),
+                  let service = FeedStore.shared.service else { return .error("need a URL and an open service") }
+            try? await ServiceQueue.open(url, service: service, in: FeedStore.shared.serviceWebView?())
             return .json(["ok": true])
         default: return .error("unknown request", status: 404)
         }
@@ -184,13 +191,13 @@ final class DebugBridge {
 
     // MARK: Feeds
 
-    private func importTracks(_ text: String, send: Destination?) async -> Response {
+    private func importTracks(_ text: String, send: Bool) async -> Response {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return .error("need a URL") }
         do {
             let result = try await PageLoader().load(url)
             let names = result.candidates.map(\.item.displayName)
-            guard let send else { return .json(["read": names]) }
-            let added = FeedStore.shared.add(result.candidates, from: Origin(pageURL: url, pageTitle: result.pageTitle), to: send)
+            guard send else { return .json(["read": names]) }
+            let added = FeedStore.shared.add(result.candidates, from: Origin(pageURL: url, pageTitle: result.pageTitle))
             return .json(["read": names, "added": added.count])
         } catch {
             return .error(error.localizedDescription)
@@ -267,11 +274,9 @@ final class DebugBridge {
             "sendError": store.sendError as Any? ?? NSNull(),
             "entries": store.entries.map { entry -> [String: Any] in
                 ["name": entry.item.displayName, "sendWhenFound": store.isWaiting(entry),
-                 "destination": entry.destination.rawValue,
                  "state": String(describing: store.state(of: entry))]
             },
             "queue": store.contents?.queue.map { Array($0).sorted() } as Any? ?? NSNull(),
-            "playlist": store.contents?.playlist.map { Array($0).sorted() } as Any? ?? NSNull(),
         ])
     }
 

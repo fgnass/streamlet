@@ -122,6 +122,82 @@ enum ServiceQueue {
         _ = try await webView.callAsyncJavaScript(waitUntilVisible + script, arguments: [:], in: nil, contentWorld: .page)
     }
 
+    /// Opens the page of a track or an album in the player. Deezer and Spotify change the
+    /// page without a reload: the playback goes on. On YouTube, the page of a track plays it.
+    static func open(_ url: URL, service: ServiceID, in webView: WKWebView?) async throws {
+        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
+            throw QueueError.noPage
+        }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        switch service {
+        case .deezer, .spotify:
+            // Only the paths of tracks and albums, with a plain id
+            guard parts.count >= 2, ["track", "album"].contains(parts[parts.count - 2]),
+                  let id = parts.last, id.count <= 40, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+            else { return }
+            _ = try await webView.callAsyncJavaScript(#"""
+                // Deezer's paths start with the language, for example /en/.
+                const language = location.hostname.endsWith('deezer.com')
+                    ? (location.pathname.match(/^\/[a-z]{2}(?=\/)/) || [''])[0] : '';
+                history.pushState({}, '', language + path);
+                window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+                """#, arguments: ["path": "/\(parts[parts.count - 2])/\(id)"], in: nil, contentWorld: .page)
+        case .youtubeMusic, .youtube:
+            var target = url
+            // A video of YouTube Music plays also on youtube.com.
+            if service == .youtube, let id = YouTubeMusicAdapter.videoID(url) {
+                target = URL(string: "https://www.youtube.com/watch?v=\(id)") ?? url
+            }
+            guard target.scheme == "https", let targetHost = target.host, ServiceID.forHost(targetHost) == service else { return }
+            webView.load(URLRequest(url: target))
+        }
+    }
+
+    /// Deezer and Spotify only: YouTube has no queue of its own to empty.
+    static func canClear(_ service: ServiceID) -> Bool {
+        service == .deezer || service == .spotify
+    }
+
+    /// Empties the queue. The current track keeps playing.
+    static func clear(service: ServiceID, in webView: WKWebView?) async throws {
+        guard canClear(service) else { throw QueueError.unsupported(service) }
+        guard let webView, let host = webView.url?.host, ServiceID.forHost(host) == service else {
+            throw QueueError.noPage
+        }
+        let script = service == .deezer ? deezerClearScript : spotifyClearScript
+        let value = try await webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
+        if let message = PlayerState.validText((value as? [String: Any])?["error"]) { throw QueueError.page(message) }
+    }
+
+    /// Deezer's queue is the whole track list of the player, also the tracks played
+    /// before. `removeTracks(index, count)` removes some of them; for the current track
+    /// it would play another one, so that one stays. Tested while a track played: it
+    /// plays on without a break.
+    private static let deezerClearScript = #"""
+    const player = window.dzPlayer;
+    if (!player || typeof player.removeTracks !== 'function' || typeof player.getTrackList !== 'function'
+        || typeof player.getIndexSong !== 'function') {
+        return { error: 'The Deezer player is not ready. Wait until the page has loaded.' };
+    }
+    const count = (player.getTrackList() || []).length;
+    const index = Number(player.getIndexSong());
+    if (!(index >= 0 && index < count)) return { error: 'Deezer plays no track list now.' };
+    if (index + 1 < count) player.removeTracks(index + 1, count - index - 1);
+    if (index > 0) player.removeTracks(0, index);
+    // Deezer counts the index down by one only. The playback goes on.
+    if (index > 0 && typeof player.setIndexSong === 'function' && player.getIndexSong() !== 0) player.setIndexSong(0);
+    return { left: (player.getTrackList() || []).length };
+    """#
+
+    private static let spotifyClearScript = #"""
+    if (!window.__streamletSpotify) return { error: 'Reload the Spotify page.' };
+    try {
+        return await window.__streamletSpotify.clearQueue();
+    } catch (e) {
+        return { error: 'Clear the queue: ' + String(e && e.message || e) };
+    }
+    """#
+
     private static let waitUntilVisible = """
     for (let i = 0; i < 30 && document.hidden; i++) await new Promise(function(r) { setTimeout(r, 100); });
     await new Promise(function(r) { setTimeout(r, 150); });
