@@ -37,6 +37,28 @@ public struct ConcertSource: Codable, Hashable, Identifiable {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    /// The name of a site, from the name that it gives itself, else from the title of the
+    /// page: "Programme – Club X" is "Club X". Without the city: "Club X Hamburg" is "Club X".
+    public static func siteName(declared: String?, title: String?, city: String) -> String? {
+        var name = declared?.trimmingCharacters(in: .whitespaces)
+        if name?.isEmpty ?? true, let title {
+            let parts = title.split(separator: #/\s+(?:–|—|-|\||·|::)\s+/#).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count > 1 {
+                // The site name is mostly the last part: "Programme – Club X". When the last part
+                // is a word for a programme, the first: "Club X | Programme".
+                let words = Set(["programm", "programme", "program", "events", "konzerte", "concerts", "home", "startseite", "termine", "calendar", "kalender"])
+                name = [parts.last!, parts.first!].first { !words.contains($0.lowercased()) }
+            } else if title.split(separator: " ").count <= 4 {
+                name = title
+            }
+        }
+        guard var name, !name.isEmpty else { return nil }
+        if !city.isEmpty, name.lowercased().hasSuffix(" " + city.lowercased()) {
+            name = String(name.dropLast(city.count + 1)).trimmingCharacters(in: .whitespaces)
+        }
+        return name.isEmpty || name.lowercased() == city.lowercased() ? nil : name
+    }
+
     /// A page URL from what the user types: "knusthamburg.de/programm" is https.
     public static func pageURL(from text: String) -> URL? {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)

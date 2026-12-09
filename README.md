@@ -82,7 +82,7 @@ and the search results stay in `~/Library/Application Support/Streamlet`.
 
 When you choose a city in the concerts window (menu bar item → right-click → Concerts…),
 Streamlet reads the concert sources in a hidden web view: the concert calendar of Byte FM
-(byte.fm), and the pages that you add under Sources…, for example the programmes of venues.
+(byte.fm), and the pages that you add under Sources, for example the programmes of venues.
 It reads a source when Streamlet starts or the window opens and the last reading of the
 source is older than 12 hours. When a page has schema.org data about its events, Streamlet
 takes the concerts from it. Else the language model of Apple Intelligence reads the text of

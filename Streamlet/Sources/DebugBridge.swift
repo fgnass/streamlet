@@ -185,10 +185,10 @@ final class DebugBridge {
             ConcertStore.shared.showsSources = String(decoding: request.body, as: UTF8.self) != "hide"
             return .json(["ok": true])
         case ("POST", "/concerts/sources"):
-            // body: "address|name|city"
+            // body: "address|city"
             let parts = String(decoding: request.body, as: UTF8.self).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-            guard parts.count == 3 else { return .error("need address|name|city") }
-            if let error = ConcertStore.shared.addSource(parts[0], name: parts[1], city: parts[2]) { return .error(error) }
+            guard parts.count == 2 else { return .error("need address|city") }
+            if let error = ConcertStore.shared.addSource(parts[0], city: parts[1]) { return .error(error) }
             return concertsState()
         case ("POST", "/concerts/play"):
             // body: a part of the name of a concert in the city

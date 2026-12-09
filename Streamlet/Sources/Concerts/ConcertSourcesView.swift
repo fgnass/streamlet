@@ -9,7 +9,6 @@ struct ConcertSourcesView: View {
     let done: () -> Void
 
     @State private var address = ""
-    @State private var name = ""
     @State private var city = ""
     @State private var addError: String?
 
@@ -32,6 +31,7 @@ struct ConcertSourcesView: View {
                     ForEach(store.sources) { source in
                         SourceRow(source: source, reading: store.readings[source.id], activity: activity(of: source),
                                   setEnabled: { store.setEnabled(source.id, $0) },
+                                  rename: { store.renameSource(source.id, $0) },
                                   remove: source.kind == .byteFM ? nil : { store.removeSource(source.id) })
                     }
                 }
@@ -79,9 +79,6 @@ struct ConcertSourcesView: View {
             HStack(spacing: 8) {
                 field("Address, for example venue.com/programme", text: $address)
                     .frame(maxWidth: .infinity)
-            }
-            HStack(spacing: 8) {
-                field("Name of the venue (optional)", text: $name)
                 field("City", text: $city)
                     .frame(width: 130)
                 Button("Add", action: add)
@@ -106,11 +103,8 @@ struct ConcertSourcesView: View {
     }
 
     private func add() {
-        addError = store.addSource(address, name: name, city: city)
-        if addError == nil {
-            address = ""
-            name = ""
-        }
+        addError = store.addSource(address, city: city)
+        if addError == nil { address = "" }
     }
 }
 
@@ -119,8 +113,11 @@ private struct SourceRow: View {
     let reading: ConcertStore.SourceReading?
     let activity: (done: Int, total: Int)?
     let setEnabled: (Bool) -> Void
+    let rename: (String) -> Void
     let remove: (() -> Void)?
     @State private var isHovering = false
+    @State private var name = ""
+    @FocusState private var isEditing: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -131,8 +128,7 @@ private struct SourceRow: View {
                 .help(source.isEnabled ? "Turn off: the concerts of this page do not show" : "Turn on")
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(source.name)
-                        .font(.system(size: 13.5, weight: .semibold))
+                    nameField
                     if !source.city.isEmpty {
                         Text(source.city)
                             .font(.system(size: 12))
@@ -161,6 +157,25 @@ private struct SourceRow: View {
         )
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+    }
+
+    /// The name of the page: the name of its site, which the user can change
+    @ViewBuilder private var nameField: some View {
+        if source.kind == .byteFM {
+            Text(source.name)
+                .font(.system(size: 13.5, weight: .semibold))
+        } else {
+            TextField("Name", text: $name)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5, weight: .semibold))
+                .focused($isEditing)
+                .fixedSize()
+                .help("Click to change the name")
+                .onAppear { name = source.name }
+                .onChange(of: source.name) { new in if !isEditing { name = new } }
+                .onChange(of: isEditing) { editing in if !editing { rename(name) } }
+                .onSubmit { isEditing = false }
+        }
     }
 
     @ViewBuilder private var status: some View {

@@ -26,13 +26,13 @@ enum ConcertModelReader {
 
     static var isAvailable: Bool { PageModelReader.isAvailable }
 
-    static func read(_ text: String, pageTitle: String?, today: Date = Date(), timeLimit: TimeInterval = 300,
+    static func read(_ text: String, pageTitle: String?, siteName: String?, today: Date = Date(), timeLimit: TimeInterval = 300,
                      cache: Cache = [:], progress: Progress? = nil) async throws -> Reading {
         #if canImport(FoundationModels)
         if #available(macOS 26, *) {
             let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Reading concerts with the language model")
             defer { ProcessInfo.processInfo.endActivity(activity) }
-            return try await Model.read(text, pageTitle: pageTitle, today: today, deadline: Date().addingTimeInterval(timeLimit),
+            return try await Model.read(text, page: Model.pageName(title: pageTitle, siteName: siteName), today: today, deadline: Date().addingTimeInterval(timeLimit),
                                         cache: cache, progress: progress)
         }
         #endif
@@ -101,7 +101,18 @@ private enum Model {
         var units: [String]
     }
 
-    static func read(_ text: String, pageTitle: String?, today: Date, deadline: Date,
+    /// The page for the prompt: its title, and the name of its site when the title does not have it
+    static func pageName(title: String?, siteName: String?) -> String {
+        switch (title, siteName) {
+        case let (title?, siteName?) where !title.localizedCaseInsensitiveContains(siteName):
+            "the page \"\(title)\" of the site \"\(siteName)\""
+        case let (title?, _): "the page \"\(title)\""
+        case let (nil, siteName?): "a page of the site \"\(siteName)\""
+        case (nil, nil): "a web page"
+        }
+    }
+
+    static func read(_ text: String, page: String, today: Date, deadline: Date,
                      cache: ConcertModelReader.Cache, progress: ConcertModelReader.Progress?) async throws -> ConcertModelReader.Reading {
         let separator = ConcertReading.entrySeparator
         let text = ConcertReading.markingEntries(in: ConcertReading.annotatingDates(in: text, today: Concert.dayString(today)))
@@ -139,14 +150,14 @@ private enum Model {
             do {
                 var events: [ConcertReading.Entry]?
                 do {
-                    events = try await readChunk(job.text, pageTitle: pageTitle, today: today,
+                    events = try await readChunk(job.text, page: page, today: today,
                                                  timeout: min(remaining, timeLimit(of: job.text)))
                 } catch LanguageModelSession.GenerationError.unsupportedLanguageOrLocale {
                     // A name in a script the model does not read, Cyrillic for example:
                     // again in Latin letters.
                     if debug { print("  unsupported language: again in Latin letters") }
                     job.text = job.text.applyingTransform(.toLatin, reverse: false) ?? job.text
-                    events = try await readChunk(job.text, pageTitle: pageTitle, today: today,
+                    events = try await readChunk(job.text, page: page, today: today,
                                                  timeout: min(deadline.timeIntervalSinceNow, timeLimit(of: job.text)))
                 }
                 if let events {
@@ -181,10 +192,9 @@ private enum Model {
         return result(isCut: false)
     }
 
-    private static func readChunk(_ chunk: String, pageTitle: String?, today: Date, timeout: TimeInterval) async throws -> [ConcertReading.Entry]? {
+    private static func readChunk(_ chunk: String, page: String, today: Date, timeout: TimeInterval) async throws -> [ConcertReading.Entry]? {
         // A sentence first: a listing of names and dates alone has no language that the
         // model can tell, and the model then refuses it as an unsupported language.
-        let page = pageTitle.map { "the page \"\($0)\"" } ?? "a web page"
         let prompt = "Read the events in this part of the programme on \(page):\n\n" + chunk
         return try await withThrowingTaskGroup(of: [ConcertReading.Entry]?.self) { group in
             group.addTask {
@@ -224,7 +234,7 @@ extension ConcertModelReader {
                     .flatMap { try? JSONDecoder().decode(Cache.self, from: $0) } ?? [:]
                 let reading = try await ConcertPageReader.read(url, city: city, cache: cache)
                 if let cacheFile, let data = try? JSONEncoder().encode(reading.cache) { try? data.write(to: cacheFile) }
-                print("Title: \(reading.pageTitle ?? "-")")
+                print("Title: \(reading.pageTitle ?? "-"), site: \(reading.siteName ?? "-")")
                 print("Method: \(reading.method.rawValue)")
                 for entry in reading.entries {
                     print("  [\(entry.kind)] \(entry.date)  \(entry.artists)\(entry.title.isEmpty ? "" : " | \(entry.title)")\(entry.venue.isEmpty ? "" : " @ \(entry.venue)")")

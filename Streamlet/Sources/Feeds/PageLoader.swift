@@ -11,6 +11,7 @@ final class PageLoader: NSObject, WKNavigationDelegate {
         case unsupported
         case failed(String)
         case noTracks
+        case noText
 
         var errorDescription: String? {
             switch self {
@@ -20,6 +21,8 @@ final class PageLoader: NSObject, WKNavigationDelegate {
                 return "The page did not load: \(reason)"
             case .noTracks:
                 return "The page has no tracks that Streamlet can read."
+            case .noText:
+                return "The page showed no text in time. Streamlet tries again at the next reading."
             }
         }
     }
@@ -31,7 +34,7 @@ final class PageLoader: NSObject, WKNavigationDelegate {
     }
 
     /// The page gets this long to show its data.
-    private static let timeout: TimeInterval = 25
+    nonisolated private static let timeout: TimeInterval = 25
     private static let pollInterval: UInt64 = 500_000_000
 
     private var webView: WKWebView?
@@ -89,22 +92,28 @@ final class PageLoader: NSObject, WKNavigationDelegate {
     struct Listing {
         var text: String
         var title: String?
+        /// The name that the site gives itself (og:site_name), for example the name of a venue
+        var siteName: String?
         var structuredData: [String]
     }
 
     func loadListing(_ url: URL) async throws -> Listing {
         var blocks: [String] = []
-        let page = try await loadSettled(url) { webView in
+        var siteName: String?
+        // Small venue sites are often slow, and Streamlet reads them in the background.
+        let page = try await loadSettled(url, timeout: 60) { webView in
             let value = try? await webView.evaluateJavaScript(Self.wholeTextScript)
             guard let result = value as? [String: Any], let text = result["text"] as? String else { return nil }
             blocks = result["structuredData"] as? [String] ?? []
+            siteName = PlayerState.validText(result["siteName"] as? String)
             return text
         }
-        return Listing(text: page.text, title: page.title, structuredData: blocks)
+        return Listing(text: page.text, title: page.title, siteName: siteName, structuredData: blocks)
     }
 
     /// Loads a page and reads its text until the text stops growing: content that comes late.
-    private func loadSettled(_ url: URL, read: (WKWebView) async -> String?) async throws -> (text: String, title: String?) {
+    private func loadSettled(_ url: URL, timeout: TimeInterval = PageLoader.timeout,
+                             read: (WKWebView) async -> String?) async throws -> (text: String, title: String?) {
         guard PageRoute.route(for: url) != nil else { throw LoadError.unsupported }
         let webView = makeWebView()
         self.webView = webView
@@ -112,7 +121,7 @@ final class PageLoader: NSObject, WKNavigationDelegate {
         defer { close() }
         webView.load(URLRequest(url: url))
 
-        let deadline = Date().addingTimeInterval(Self.timeout)
+        let deadline = Date().addingTimeInterval(timeout)
         var best = ""
         var settleDeadline: Date?
         while Date() < deadline {
@@ -129,7 +138,7 @@ final class PageLoader: NSObject, WKNavigationDelegate {
                 settleDeadline = Date().addingTimeInterval(4)
             }
         }
-        guard !best.isEmpty else { throw LoadError.noTracks }
+        guard !best.isEmpty else { throw LoadError.noText }
         let title = try? await webView.evaluateJavaScript("document.title") as? String
         return (best, PlayerState.validText(title))
     }
@@ -215,7 +224,8 @@ final class PageLoader: NSObject, WKNavigationDelegate {
           walk(document.body, 0);
           flush();
           const structuredData = [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent);
-          return { text: lines.join('\\n'), structuredData };
+          const meta = document.querySelector('meta[property="og:site_name"], meta[name="application-name"]');
+          return { text: lines.join('\\n'), structuredData, siteName: meta ? meta.content : null };
         })()
         """
 

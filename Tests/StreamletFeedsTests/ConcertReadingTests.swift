@@ -161,14 +161,34 @@ final class ConcertNameAlignmentTests: XCTestCase {
 }
 
 final class ConcertVenueTests: XCTestCase {
-    func testTheNameOfTheVenueStays() {
-        let entries = [ConcertReading.Entry(date: "2027-01-23", artists: "Get Jealous", venue: "Saal")]
-        let named = ConcertReading.concerts(from: entries, source: "x", city: "Hamburg", venue: "Uebel & Gefährlich",
-                                            today: "2026-12-05", keepsVenue: true)
-        XCTAssertEqual(named.map(\.venue), ["Uebel & Gefährlich"])
-        let promoter = ConcertReading.concerts(from: entries, source: "x", city: "Hamburg", venue: "promoter.de",
+    func testTheSiteNameForEntriesWithoutVenue() {
+        let entries = [ConcertReading.Entry(date: "2027-01-23", artists: "A", venue: "Club X, Room"),
+                       ConcertReading.Entry(date: "2027-01-24", artists: "B")]
+        let concerts = ConcertReading.concerts(from: entries, source: "x", city: "Hamburg", venue: "Club X",
                                                today: "2026-12-05")
-        XCTAssertEqual(promoter.map(\.venue), ["Saal"])
+        XCTAssertEqual(concerts.map(\.venue), ["Club X, Room", "Club X"])
+        let kept = ConcertReading.concerts(from: entries, source: "x", city: "Hamburg", venue: "Club X",
+                                           today: "2026-12-05", keepsVenue: true)
+        XCTAssertEqual(kept.map(\.venue), ["Club X", "Club X"])
+    }
+
+    func testOneVenue() {
+        func entries(_ places: [String]) -> [ConcertReading.Entry] {
+            places.map { ConcertReading.Entry(date: "2027-01-23", artists: "A", venue: $0) }
+        }
+        let rooms = Array(repeating: "Hall", count: 10) + ["Bar", "Bar", "Yard", "Hall, Bar", "Other Club"]
+        XCTAssertTrue(ConcertReading.isOneVenue(entries(rooms)))
+        let city = (1...12).map { "Club \($0 % 6)" }
+        XCTAssertFalse(ConcertReading.isOneVenue(entries(city)))
+    }
+
+    func testSiteNames() {
+        XCTAssertEqual(ConcertSource.siteName(declared: "Club X Hamburg", title: nil, city: "Hamburg"), "Club X")
+        XCTAssertEqual(ConcertSource.siteName(declared: nil, title: "Programm – Club X", city: "Hamburg"), "Club X")
+        XCTAssertEqual(ConcertSource.siteName(declared: nil, title: "Club X | Programme", city: "Hamburg"), "Club X")
+        XCTAssertEqual(ConcertSource.siteName(declared: nil, title: "Club & Bar", city: "Hamburg"), "Club & Bar")
+        XCTAssertNil(ConcertSource.siteName(declared: nil, title: "All the concerts in the Club X in Hamburg", city: "Hamburg"))
+        XCTAssertNil(ConcertSource.siteName(declared: "Hamburg", title: nil, city: "Hamburg"))
     }
 }
 

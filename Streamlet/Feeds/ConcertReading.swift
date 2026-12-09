@@ -56,6 +56,15 @@ public enum ConcertReading {
         return result.sorted { $0.day < $1.day }
     }
 
+    /// True when the entries are the programme of one venue: they name a few places again
+    /// and again, its rooms. A page of many venues names many places, each a few times.
+    public static func isOneVenue(_ entries: [Entry]) -> Bool {
+        let places = entries.map { Normalizer.key(clean($0.venue)) }.filter { !$0.isEmpty }
+        guard places.count >= 5 else { return true }
+        let counts = Dictionary(places.map { ($0, 1) }, uniquingKeysWith: +).values.sorted(by: >)
+        return Double(counts.prefix(3).reduce(0, +)) >= Double(places.count) * 0.8
+    }
+
     /// A title is the name of an event, a festival or a series, for example, and not one of
     /// the other texts that the model takes for it: the performers again, with a status
     /// ("NAME – sold out"), a tour, the presenters, a genre list, or the day of the week.

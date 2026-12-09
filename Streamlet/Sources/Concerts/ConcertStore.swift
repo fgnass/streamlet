@@ -150,20 +150,36 @@ final class ConcertStore: ObservableObject {
     // MARK: Sources
 
     /// Adds a page that lists concerts in a city, and reads it. Returns why it cannot.
-    func addSource(_ text: String, name: String, city: String) -> String? {
+    func addSource(_ text: String, city: String) -> String? {
         guard let url = ConcertSource.pageURL(from: text) else { return "This is not the address of a web page." }
         if sources.contains(where: { $0.url == url }) { return "This page is in the list." }
         let city = city.trimmingCharacters(in: .whitespaces)
         guard !city.isEmpty else { return "Give the city of the concerts." }
         var source = ConcertSource(url: url, name: "", city: city)
-        let name = name.trimmingCharacters(in: .whitespaces)
-        source.name = name.isEmpty ? source.host : name
+        // The first reading gives the name of the site.
+        source.name = source.host
         sources.append(source)
         saveSources()
         // The first page of a user whose city is not in the list: its city becomes the city.
         if self.city == nil { self.city = city }
         run(sources: [source.id], taste: false)
         return nil
+    }
+
+    func renameSource(_ id: String, _ name: String) {
+        guard let index = sources.firstIndex(where: { $0.id == id }) else { return }
+        let name = name.trimmingCharacters(in: .whitespaces)
+        let old = sources[index].name
+        sources[index].name = name.isEmpty ? sources[index].host : name
+        guard sources[index].name != old else { return }
+        // The concerts at the venue of the page take the new name at once.
+        if var reading = readings[id] {
+            for i in reading.concerts.indices where reading.concerts[i].venue == old {
+                reading.concerts[i].venue = sources[index].name
+            }
+            readings[id] = reading
+        }
+        sourcesChanged()
     }
 
     func removeSource(_ id: String) {
@@ -337,9 +353,8 @@ final class ConcertStore: ObservableObject {
                 reading.isCut = false
             case .page:
                 let result = try await ConcertPageReader.read(
-                    source.url, city: source.city, venue: source.name == source.host ? nil : source.name,
-                    timeLimit: Self.modelTimeLimit,
-                    cache: reading.cache ?? [:]
+                    source.url, city: source.city, name: source.name == source.host ? nil : source.name,
+                    timeLimit: Self.modelTimeLimit, cache: reading.cache ?? [:]
                 ) { [weak self] done, total in
                     self?.activity = .readingSource(id: source.id, name: source.name, done: done, total: total)
                 }
@@ -347,6 +362,10 @@ final class ConcertStore: ObservableObject {
                 reading.method = result.method.rawValue
                 reading.isCut = result.isCut
                 reading.cache = result.cache.isEmpty ? nil : result.cache
+                if let siteName = result.siteName, let index = sources.firstIndex(where: { $0.id == source.id }),
+                   sources[index].name == sources[index].host {
+                    sources[index].name = siteName
+                }
             }
             reading.loadedAt = Date()
             reading.error = nil
