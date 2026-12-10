@@ -197,9 +197,21 @@ final class DebugBridge {
             guard let concert = ConcertStore.shared.visibleInCity.first(where: { $0.name.localizedCaseInsensitiveContains(name) }) else {
                 return .error("no such concert")
             }
-            ConcertStore.shared.play([concert], perArtist: 5)
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            return .json(["concert": concert.name, "error": ConcertStore.shared.playError ?? NSNull()] as [String: Any])
+            let start = Date()
+            if request.query["all"] != nil {
+                ConcertStore.shared.play(ConcertStore.shared.ranked, perArtist: 2, request: "all")
+            } else {
+                ConcertStore.shared.play([concert], perArtist: 5, request: concert.id)
+            }
+            // Until the tracks started, or at most 30 seconds
+            if request.query["nowait"] == nil {
+                while ConcertStore.shared.startingPlay != nil, Date().timeIntervalSince(start) < 30 {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
+            return .json(["concert": request.query["all"] != nil ? "all" : concert.name,
+                          "seconds": Date().timeIntervalSince(start),
+                          "error": ConcertStore.shared.playError ?? NSNull()] as [String: Any])
         case ("POST", "/show"):
             // Like "Show Queue" in the service menu of the import window
             FeedStore.shared.showQueue()
@@ -228,6 +240,7 @@ final class DebugBridge {
             "inCity": store.upcomingInCity.count,
             "activity": store.activity.map { "\($0)" } ?? NSNull(),
             "tasteArtists": store.taste?.artists.count ?? NSNull(),
+            "tasteNamed": store.taste?.named?.count ?? NSNull(),
             "hidden": store.upcomingInCity.filter { store.hidden.contains($0.id) }.map(\.name),
             "genres": Dictionary(store.genres.values.map { ($0, 1) }, uniquingKeysWith: +),
             "matches": store.upcomingInCity.compactMap { concert in

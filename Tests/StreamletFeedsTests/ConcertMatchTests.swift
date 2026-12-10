@@ -72,6 +72,29 @@ final class ConcertMatchTests: XCTestCase {
         XCTAssertNil(try DeezerArtistAPI.parseSearch(Data(json.utf8), name: "Arch"))
         XCTAssertThrowsError(try DeezerArtistAPI.parseSearch(Data(#"{"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}"#.utf8), name: "A"))
     }
+
+    /// A taste from Spotify has only names: the concert matches by name, and the related
+    /// artists of Deezer match by name too.
+    func testATasteWithNames() {
+        let taste = Taste(names: [.init(name: "Khruangbin", songs: 8), .init(name: "Sade", songs: 12)], loadedAt: date)
+        let infos = ["khruangbin": ArtistInfo(artist: DeezerArtist(id: 10, name: "Khruangbin"), loadedAt: date),
+                     "men i trust": ArtistInfo(artist: DeezerArtist(id: 20, name: "Men I Trust"),
+                                               related: [DeezerArtist(id: 11, name: "Sade")], loadedAt: date)]
+        XCTAssertEqual(ConcertMatcher.match(concert("Khruangbin"), infos: infos, taste: taste),
+                       .favorite(artist: "Khruangbin", songs: 8, isFavorite: false))
+        XCTAssertEqual(ConcertMatcher.match(concert("Men I Trust"), infos: infos, taste: taste),
+                       .similar(to: ["Sade"], score: 10))
+    }
+
+    /// The same artist in Deezer and Spotify counts with the songs of the service with more:
+    /// users often like the same songs in both.
+    func testTwoServices() {
+        let deezer = Taste(artists: [10: .init(name: "Khruangbin", songs: 3)], loadedAt: date)
+        let spotify = Taste(names: [.init(name: "Khruangbin", songs: 4, isFavorite: true)], loadedAt: date)
+        let infos = ["khruangbin": ArtistInfo(artist: DeezerArtist(id: 10, name: "Khruangbin"), loadedAt: date)]
+        XCTAssertEqual(ConcertMatcher.match(concert("Khruangbin"), infos: infos, taste: deezer.merged(with: spotify)),
+                       .favorite(artist: "Khruangbin", songs: 4, isFavorite: true))
+    }
 }
 
 final class ConcertFilterTests: XCTestCase {

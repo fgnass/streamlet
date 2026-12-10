@@ -51,7 +51,7 @@
 
   <h2>The streaming services</h2>
   <p>When you open a service, its web player loads from that service, as it does in Safari. The service then gets the same data as in a browser, for example your IP address, and its own privacy policy applies. Streamlet reads the title, the artist, the cover and the playback state from the page, so that the controls can show them. This stays on your Mac.</p>
-  <p>Besides the web player itself and the import of tracks (see below), the app connects to the internet in two cases:</p>
+  <p>Besides the web player itself, the import of tracks and the concerts (see below), the app connects to the internet in two cases:</p>
   <ul>
     <li>It loads the cover and the icon of the service that is open, from the addresses that the service’s page gives.</li>
     <li>For the suggestions in the service chooser, it loads the icons of these services from their websites.</li>
@@ -62,6 +62,11 @@
   <p>To find the tracks, Streamlet sends their artists and titles to the service that is open, from its page and with your sign-in. On youtube.com, it asks YouTube Music, because youtube.com cannot search for songs and albums. Then it adds the tracks to the queue of the service’s player. To show which tracks are there already, it reads the track ids of the queue from the open page, while the import window is open. Streamlet changes no playlist in your account.</p>
   <p><em>Read with AI</em> reads a page again with the language model of macOS (Apple Intelligence). The model runs on your Mac: the text of the page goes nowhere else.</p>
   <p>Streamlet keeps the pages that you save as sources, their tracks and the search results on your Mac. It reads a source again only when you open the import window, never in the background. It loads the icons of these sites from the sites themselves, and the covers of the found tracks from the service.</p>
+
+  <h2>Concerts</h2>
+  <p>When you open the concerts window (right-click the menu bar item, then <em>Concerts…</em>), Streamlet reads the concert sources in a hidden window on your Mac, as a browser does: the concert calendar of Byte FM (byte.fm), and the pages that you add, for example the programmes of venues. These sites then get the same data as in a browser, for example your IP address. Byte FM gives the cities to choose from. Later, Streamlet reads a source when the window opens, or when the app starts and you chose a city, and the last reading is older than 12 hours. Before you open the concerts window once, Streamlet reads no concerts.</p>
+  <p>When a page has schema.org data about its events, Streamlet takes the concerts from it. Else the language model of macOS (Apple Intelligence) reads the text of the page on your Mac: the text goes nowhere else. To show when the artist that plays now plays in your city, Streamlet compares the artist with the concerts on your Mac.</p>
+  <p>When you are signed in to Deezer or Spotify, Streamlet reads your favorite songs and artists once a day, to show which concerts you can like: from deezer.com, and from open.spotify.com with the queries of Spotify’s web player, in the open player or in a hidden window. To find the artists of the concerts in your city, their related artists, their most played tracks and their genres, it sends the names of these artists to api.deezer.com, without cookies. Their pictures load from Deezer. A click on play puts these tracks into the player in the open page; in Spotify, Streamlet first searches Spotify for the tracks of the artist. Your favorites go nowhere: Streamlet compares them on your Mac. The concerts, your favorites and what Deezer finds stay on your Mac.</p>
 
   <h2>Casting</h2>
   <p>When you cast to a Google Cast device, for example a Chromecast Audio, Streamlet sends the audio and the current track (title, artist, album and the address of the cover) to that device on your local network. None of this goes through a server of mine.</p>

@@ -140,7 +140,8 @@ private enum Look {
     static let muted = Theme.secondaryText
     static let fill = Color.white.opacity(0.08)
     static let hover = Color.white.opacity(0.05)
-    static let accent = Palette.fallback.accentColor
+    /// Marks new tracks. Neutral, because orange reads as a warning.
+    static let accent = Theme.text
     static let danger = Color(red: 1.0, green: 0.604, blue: 0.561)
 }
 

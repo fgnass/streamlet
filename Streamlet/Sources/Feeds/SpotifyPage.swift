@@ -109,6 +109,9 @@ enum SpotifyPage {
         }
 
         window.__streamletSpotify = {
+            // True when the player sent its first query: Streamlet's queries can use its headers.
+            isReady: function() { return !!headers.authorization; },
+
             // The URIs of the tracks that the user queued (not the rest of the album or playlist).
             queued: async function() {
                 const player = platformAPI('PlayerAPI');
@@ -129,15 +132,49 @@ enum SpotifyPage {
             query: async function(name, hash, variablesJSON) {
                 if (!headers.authorization) throw new Error('Spotify is not ready. Wait until the page has loaded.');
                 const variables = JSON.parse(variablesJSON);
-                let answer = await post(name, hashes[name] || hash, variables);
-                const refused = answer && answer.errors && JSON.stringify(answer.errors).indexOf('PersistedQuery') >= 0;
+                let answer = null;
+                try {
+                    answer = await post(name, hashes[name] || hash, variables);
+                } catch (e) {
+                    // Spotify refuses an unknown hash also with HTTP 400, 404 or 412.
+                    if (!/HTTP 4(00|04|12)$/.test(String(e && e.message))) throw e;
+                }
+                const refused = !answer || (answer.errors && JSON.stringify(answer.errors).indexOf('PersistedQuery') >= 0);
                 if (refused) {
                     const current = await findHash(name);
-                    if (!current) throw new Error('Streamlet cannot search this version of Spotify.');
+                    if (!current) throw new Error('Streamlet cannot ask this version of Spotify.');
                     hashes[name] = current;
                     answer = await post(name, current, variables);
                 }
                 return JSON.stringify(answer);
+            },
+
+            // Plays the tracks at once, like Spotify's own "Play next" and a skip: the first
+            // plays now, the others come next. The tracks that the user queued stay after them.
+            playNow: async function(uris) {
+                const api = platformAPI('PlayerAPI') || cachedAPI || playerAPI();
+                if (!api || typeof api.playAsNextInQueue !== 'function') return { error: 'The Spotify player is not ready. Wait until the page has loaded.' };
+                const state = api.getState && api.getState();
+                if (!state || !state.item) return { error: 'Spotify has no player state yet. Play something in Spotify, then try again.' };
+                const wait = function(ms) { return new Promise(function(resolve) { setTimeout(resolve, ms); }); };
+                // Without an active device the command goes nowhere: then this player takes over.
+                const manager = api._queue && api._queue._queueManager;
+                const client = manager && manager._connectClient;
+                const harmony = api._harmony;
+                if (client && !client._lastActiveDevice && harmony && typeof harmony._claimStateAndRun === 'function') {
+                    await harmony._claimStateAndRun(function() { return null; });
+                    for (let i = 0; i < 50 && !client._lastActiveDevice; i++) await wait(100);
+                    if (!client._lastActiveDevice) return { error: 'Spotify has no active device. Play something in Spotify, then try again.' };
+                    await wait(1000);
+                }
+                await api.playAsNextInQueue(uris.map(function(uri) { return { uri: uri }; }));
+                // The player state shows the new track within a moment.
+                for (let i = 0; i < 40; i++) {
+                    const now = api.getState && api.getState();
+                    if (now && now.item && now.item.uri === uris[0]) return {};
+                    await wait(100);
+                }
+                return { error: 'Spotify did not start the tracks. Try again.' };
             },
 
             // Adds the tracks after the tracks that the user queued before.

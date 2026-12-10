@@ -4,9 +4,9 @@ import WebKit
 
 /// The concerts of the sources and the city of the user. The sources are the concert
 /// calendar of Byte FM and any pages that the user adds, for example the programmes of venues. The player asks it
-/// whether the artist of the current track plays soon in this city. With a Deezer account,
-/// it also tells which concerts the user can like: artists of favorite songs, or artists
-/// that Deezer finds related to them.
+/// whether the artist of the current track plays soon in this city. With a Deezer or Spotify
+/// account, it also tells which concerts the user can like: artists of favorite songs, or
+/// artists that Deezer finds related to them.
 ///
 /// The data is read when Streamlet starts or the concerts window opens and the last
 /// reading of a source is old. All of it is saved in Application Support.
@@ -46,7 +46,7 @@ final class ConcertStore: ObservableObject {
     /// The coming concerts in the city of the artist that plays now, in date order
     @Published private(set) var playingConcerts: [Concert] = []
 
-    /// The favorite songs and artists of the user in Deezer
+    /// The favorite songs and artists of the user in Deezer and Spotify
     @Published private(set) var taste: Taste?
     /// Why a concert can be interesting for the user, by concert id
     @Published private(set) var matches: [String: ConcertMatch] = [:]
@@ -299,20 +299,25 @@ final class ConcertStore: ObservableObject {
 
     /// Sources to read when the running reading ends
     private var pendingSources = Set<String>()
+    /// The taste is read again when the running reading ends.
+    private var pendingTaste = false
 
     private func run(sources ids: Set<String>, taste readTaste: Bool) {
         guard task == nil else {
             pendingSources.formUnion(ids)
+            pendingTaste = pendingTaste || readTaste
             return
         }
         task = Task { [weak self] in
             await self?.work(sources: ids, readTaste: readTaste)
             self?.activity = nil
             self?.task = nil
-            if let self, !self.pendingSources.isEmpty {
+            if let self, !self.pendingSources.isEmpty || self.pendingTaste {
                 let next = self.pendingSources
+                let taste = self.pendingTaste
                 self.pendingSources = []
-                self.run(sources: next, taste: false)
+                self.pendingTaste = false
+                self.run(sources: next, taste: taste)
             }
         }
     }
@@ -323,18 +328,32 @@ final class ConcertStore: ObservableObject {
             await read(source)
         }
         guard city != nil else { return }
-        // Without a Deezer account there is nothing to compare, but the pictures of the
-        // artists come from Deezer all the same.
-        if !(await ServiceLogin.signedIn().contains(.deezer)) {
+        // Without a Deezer or Spotify account there is nothing to compare, but the pictures
+        // of the artists come from Deezer all the same.
+        let services = await ServiceLogin.signedIn().intersection([.deezer, .spotify])
+        // After a sign-in or a sign-out the taste is read again.
+        let servicesChanged = taste?.services != Set(services.map(\.rawValue))
+        if services.isEmpty {
             taste = nil
-        } else if readTaste || taste == nil {
+        } else if readTaste || taste == nil || servicesChanged {
             activity = .readingTaste
-            do {
-                taste = try await DeezerTasteReader.read()
-                save(taste, as: "taste.json")
-            } catch {
-                self.error = error.localizedDescription
+            var tastes: [Taste] = []
+            var errors: [String] = []
+            for service in [ServiceID.deezer, .spotify] where services.contains(service) {
+                do {
+                    var taste = service == .deezer ? try await DeezerTasteReader.read() : try await SpotifyTasteReader.read()
+                    taste.services = [service.rawValue]
+                    tastes.append(taste)
+                } catch {
+                    errors.append("\(service.name): \(error.localizedDescription)")
+                }
             }
+            // When one service fails, the taste of the other counts. When all fail, the old taste stays.
+            if let first = tastes.first {
+                taste = tastes.dropFirst().reduce(first) { $0.merged(with: $1) }
+                save(taste, as: "taste.json")
+            }
+            if !errors.isEmpty { self.error = errors.joined(separator: " ") }
         }
         updateMatches()
         await findArtists()
@@ -434,29 +453,59 @@ final class ConcertStore: ObservableObject {
 
     // MARK: Playing
 
-    /// Plays the most played tracks of the artists of the concerts in Deezer, right after
-    /// the track that plays now. The queue of the user stays.
-    func play(_ concerts: [Concert], perArtist: Int) {
-        let ids = concerts.flatMap { ConcertMatcher.topTracks(of: $0, infos: infos, perArtist: perArtist) }
-            .map(String.init)
-        guard !ids.isEmpty else {
-            playError = "Deezer has no tracks of this artist."
-            return
-        }
+    /// Plays the most played tracks of the artists of the concerts in the player: in Deezer
+    /// right after the track that plays now, in Spotify after the tracks that the user
+    /// queued. The queue of the user stays.
+    /// `request` names what the user clicked, for the feedback: a concert id or "all".
+    /// A new click replaces the request that is still starting.
+    func play(_ concerts: [Concert], perArtist: Int, request: String) {
         let feeds = FeedStore.shared
-        guard feeds.service == .deezer, let webView = feeds.serviceWebView?() else {
-            playError = "Open Deezer in the web player to play the artists of the concerts."
+        guard let service = feeds.service, service == .deezer || service == .spotify,
+              let webView = feeds.serviceWebView?() else {
+            playError = "Open Deezer or Spotify in the web player to play the artists of the concerts."
             return
         }
         playError = nil
-        Task {
-            do {
-                try await DeezerPlayNow.play(Array(ids.prefix(200)), in: webView)
-            } catch {
-                playError = error.localizedDescription
+        playTask?.cancel()
+        let work: () async throws -> Void
+        if service == .spotify {
+            // The names as Deezer writes them: the names of the listings can have additions.
+            var seen = Set<String>()
+            let names = concerts.flatMap { ConcertMatcher.artists(of: $0, infos: infos) }
+                .compactMap { $0.info?.artist?.name }
+                .filter { seen.insert(Normalizer.key($0)).inserted }
+            work = { try await SpotifyPlayNow.play(Array(names.prefix(50)), perArtist: perArtist, in: webView) }
+        } else {
+            let ids = concerts.flatMap { ConcertMatcher.topTracks(of: $0, infos: infos, perArtist: perArtist) }
+                .map(String.init)
+            guard !ids.isEmpty else {
+                playError = "Deezer has no tracks of this artist."
+                return
             }
+            work = { try await DeezerPlayNow.play(Array(ids.prefix(200)), in: webView) }
+        }
+        startingPlay = PlayRequest(id: request, service: service)
+        playTask = Task { [weak self] in
+            do {
+                try await work()
+            } catch is CancellationError {
+                return
+            } catch {
+                if !Task.isCancelled { self?.playError = error.localizedDescription }
+            }
+            if !Task.isCancelled { self?.startingPlay = nil }
         }
     }
+
+    struct PlayRequest: Equatable {
+        /// A concert id, or "all"
+        var id: String
+        var service: ServiceID
+    }
+
+    /// The tracks that start now, for the feedback
+    @Published private(set) var startingPlay: PlayRequest?
+    private var playTask: Task<Void, Never>?
 
     /// The concert can play: Deezer knows tracks of its artists
     func canPlay(_ concert: Concert) -> Bool {
@@ -569,6 +618,25 @@ enum DeezerTasteReader {
     """#
 }
 
+/// Reads the liked songs and the followed artists of the user from Spotify, with the
+/// queries of its web player. When the player shows Spotify, the queries run there. Else
+/// a hidden page of the web player runs them, with the cookies of the service pages.
+enum SpotifyTasteReader {
+    @MainActor static func read() async throws -> Taste {
+        if let webView = FeedStore.shared.serviceWebView?(), webView.url?.host == "open.spotify.com",
+           (try? await webView.callAsyncJavaScript("return !!(window.__streamletSpotify && window.__streamletSpotify.isReady());",
+                                                   arguments: [:], in: nil, contentWorld: .page)) as? Bool == true {
+            return try await SpotifyLibrary.read(client: SpotifyPage.Client(webView: { webView }))
+        }
+        let page = HiddenPage()
+        defer { page.close() }
+        try await page.open(URL(string: "https://open.spotify.com/collection/tracks")!,
+                            until: "return window.__streamletSpotify && window.__streamletSpotify.isReady() ? true : null;",
+                            startScript: SpotifyPage.script, timeout: 40)
+        return try await SpotifyLibrary.read(client: SpotifyPage.Client(webView: { page.webView }))
+    }
+}
+
 /// Asks the public Deezer API, without cookies, for an artist and its related artists.
 /// The API allows 50 requests in 5 seconds: Streamlet waits between the requests.
 enum DeezerArtistReader {
@@ -610,10 +678,29 @@ enum DeezerArtistReader {
 
 #if DEBUG
 extension ConcertStore {
+    /// `--read-taste [spotify]`: reads the favorites from Deezer (or Spotify), prints how
+    /// many artists and the first ten, and quits.
+    private static func readTaste(spotify: Bool) {
+        Task { @MainActor in
+            let start = Date()
+            do {
+                let taste = spotify ? try await SpotifyTasteReader.read() : try await DeezerTasteReader.read()
+                let artists = taste.byKey.values.sorted { $0.songs > $1.songs }
+                print("\(artists.count) artists, \(artists.filter(\.isFavorite).count) followed, "
+                      + "\(artists.reduce(0) { $0 + $1.songs }) songs per artist in \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+                for artist in artists.prefix(10) { print("  \(artist.songs)\(artist.isFavorite ? " ♥" : "")  \(artist.name)") }
+            } catch {
+                print("Error: \(error.localizedDescription)")
+            }
+            exit(0)
+        }
+    }
+
     /// `--read-concerts [city]`: reads the concert calendar of Byte FM, prints the concerts
     /// of the city and quits.
     static func runIfRequested() {
         let args = CommandLine.arguments
+        if args.contains("--read-taste") { return readTaste(spotify: args.contains("spotify")) }
         guard let index = args.firstIndex(of: "--read-concerts") else { return }
         let city = index + 1 < args.count ? args[index + 1] : nil
         Task { @MainActor in
@@ -632,6 +719,65 @@ extension ConcertStore {
     }
 }
 #endif
+
+/// Plays the most played tracks of artists in Spotify's web player at once: the first
+/// track plays now, the others come next, and the tracks that the user queued stay after
+/// them. Spotify searches the tracks by the name of the artist.
+@MainActor
+enum SpotifyPlayNow {
+    /// The URIs of the most played tracks per artist, by `Normalizer.key` of the name
+    private static var found: [String: [String]] = [:]
+    /// The most tracks per artist that Streamlet keeps
+    private static let maxPerArtist = 5
+
+    static func play(_ artists: [String], perArtist: Int, in webView: WKWebView) async throws {
+        let uris = try await tracks(of: artists, perArtist: perArtist, in: webView)
+        try Task.checkCancellation()
+        guard !uris.isEmpty else {
+            throw ServiceQueue.QueueError.page(artists.count == 1 ? "Spotify has no tracks of this artist." : "Spotify has no tracks of these artists.")
+        }
+        let value = try await webView.callAsyncJavaScript(
+            "if (!window.__streamletSpotify) return { error: 'Reload the Spotify page.' };" +
+            "return await window.__streamletSpotify.playNow(uris);", arguments: ["uris": uris], in: nil, contentWorld: .page)
+        if let message = PlayerState.validText((value as? [String: Any])?["error"]) {
+            throw ServiceQueue.QueueError.page(message)
+        }
+    }
+
+    /// Searches some artists at the same time. An artist that Streamlet searched before
+    /// needs no search.
+    private static func tracks(of artists: [String], perArtist: Int, in webView: WKWebView) async throws -> [String] {
+        let adapter = SpotifyAdapter(client: SpotifyPage.Client(webView: { webView }))
+        let missing = artists.filter { found[Normalizer.key($0)] == nil }
+        var searchError: Error?
+        var next = missing.makeIterator()
+        try await withThrowingTaskGroup(of: (String, Result<[String], Error>).self) { group in
+            func start() {
+                guard let artist = next.next() else { return }
+                group.addTask { @MainActor in
+                    do {
+                        let hits = try await adapter.searchTracks(artist)
+                        return (artist, .success(SpotifyAdapter.tracks(of: artist, in: hits, count: maxPerArtist)))
+                    } catch {
+                        return (artist, .failure(error))
+                    }
+                }
+            }
+            for _ in 0..<6 { start() }
+            while let (artist, result) = try await group.next() {
+                try Task.checkCancellation()
+                switch result {
+                case .success(let uris): found[Normalizer.key(artist)] = uris
+                case .failure(let error): searchError = error
+                }
+                start()
+            }
+        }
+        let uris = artists.flatMap { (found[Normalizer.key($0)] ?? []).prefix(perArtist) }
+        if uris.isEmpty, let searchError { throw searchError }
+        return uris
+    }
+}
 
 /// Plays tracks in Deezer's web player at once: after the track that plays now, so the
 /// queue of the user stays. Without a queue, the tracks become the queue.

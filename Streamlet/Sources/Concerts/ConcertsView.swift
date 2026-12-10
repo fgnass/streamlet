@@ -115,7 +115,9 @@ struct ConcertsView: View {
             } else if isRanked {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
-                        RankedHeader(count: concerts.count) { store.play(concerts, perArtist: 2) }
+                        RankedHeader(count: concerts.count, isStarting: store.startingPlay?.id == "all") {
+                            store.play(concerts, perArtist: 2, request: "all")
+                        }
                         ForEach(concerts) { concert in
                             row(concert, isPlaying: playing.contains(concert.id), showsDate: true, showsMonth: true)
                         }
@@ -157,29 +159,38 @@ struct ConcertsView: View {
                    isPlaying: isPlaying,
                    showsDate: showsDate,
                    showsMonth: showsMonth,
-                   play: store.canPlay(concert) ? { store.play([concert], perArtist: 5) } : nil)
+                   isStarting: store.startingPlay?.id == concert.id,
+                   play: store.canPlay(concert) ? { store.play([concert], perArtist: 5, request: concert.id) } : nil)
     }
 
     // MARK: Footer
 
     private var footer: some View {
         HStack(spacing: 7) {
-            switch store.activity {
-            case .readingSource(_, let name, let done, let total):
+            if let starting = store.startingPlay {
                 ProgressView().controlSize(.mini)
-                Text(total > 0 ? "Reading \(name)… \(done) of \(total)" : "Reading \(name)…")
-            case .readingTaste:
-                ProgressView().controlSize(.mini)
-                Text("Reading your Deezer favorites…")
-            case .findingArtists(let done, let total):
-                ProgressView().controlSize(.mini)
-                Text("Finding the artists in Deezer… \(done) of \(total)")
-            case nil:
-                if let error = store.playError ?? store.error {
-                    Image(systemName: "exclamationmark.triangle").foregroundColor(Look.danger)
-                    Text(error)
-                } else if let loadedAt = store.loadedAt {
-                    Text(statusText(loadedAt))
+                Text("Starting the tracks in \(starting.service.name)…")
+            } else if let error = store.playError {
+                Image(systemName: "exclamationmark.triangle").foregroundColor(Look.danger)
+                Text(error)
+            } else {
+                switch store.activity {
+                case .readingSource(_, let name, let done, let total):
+                    ProgressView().controlSize(.mini)
+                    Text(total > 0 ? "Reading \(name)… \(done) of \(total)" : "Reading \(name)…")
+                case .readingTaste:
+                    ProgressView().controlSize(.mini)
+                    Text("Reading your favorites…")
+                case .findingArtists(let done, let total):
+                    ProgressView().controlSize(.mini)
+                    Text("Finding the artists in Deezer… \(done) of \(total)")
+                case nil:
+                    if let error = store.error {
+                        Image(systemName: "exclamationmark.triangle").foregroundColor(Look.danger)
+                        Text(error)
+                    } else if let loadedAt = store.loadedAt {
+                        Text(statusText(loadedAt))
+                    }
                 }
             }
             Spacer()
@@ -202,7 +213,7 @@ struct ConcertsView: View {
         text += " · read \(loadedAt.formatted(.relative(presentation: .named)))"
         let failed = sources.filter { store.readings[$0.id]?.error != nil }.count
         if failed > 0 { text += failed == 1 ? " · 1 source failed" : " · \(failed) sources failed" }
-        if store.taste == nil { text += " · sign in to Deezer to see which concerts you can like" }
+        if store.taste == nil { text += " · sign in to Deezer or Spotify to see which concerts you can like" }
         return text
     }
 }
@@ -241,6 +252,8 @@ private struct ConcertRow: View {
     let isPlaying: Bool
     let showsDate: Bool
     let showsMonth: Bool
+    /// The tracks of the artist start now
+    let isStarting: Bool
     /// Plays the most played tracks of the artist, nil when Deezer has none
     let play: (() -> Void)?
     @State private var isHovering = false
@@ -254,7 +267,13 @@ private struct ConcertRow: View {
             ArtistPicture(url: picture)
                 .frame(width: 52, height: 52)
                 .overlay {
-                    if let play, isHovering {
+                    if isStarting {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.black.opacity(0.45))
+                            ProgressView().controlSize(.small)
+                        }
+                        .help("The tracks start")
+                    } else if let play, isHovering {
                         Button(action: play) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.black.opacity(0.45))
@@ -265,7 +284,7 @@ private struct ConcertRow: View {
                         }
                         .buttonStyle(.plain)
                         .focusable(false)
-                        .help("Play the most played tracks in Deezer")
+                        .help("Play the most played tracks of the artist")
                     }
                 }
 
@@ -334,6 +353,7 @@ private struct ConcertRow: View {
 /// Above the ranked list: how many concerts, and a button to play them all
 private struct RankedHeader: View {
     let count: Int
+    let isStarting: Bool
     let playAll: () -> Void
 
     var body: some View {
@@ -347,7 +367,14 @@ private struct RankedHeader: View {
             }
             Spacer()
             Button(action: playAll) {
-                Label("Play All", systemImage: "play.fill")
+                HStack(spacing: 6) {
+                    if isStarting {
+                        ProgressView().controlSize(.mini).colorScheme(.light)
+                    } else {
+                        Image(systemName: "play.fill")
+                    }
+                    Text("Play All")
+                }
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(.black)
                     .padding(.horizontal, 14)
@@ -356,7 +383,7 @@ private struct RankedHeader: View {
             }
             .buttonStyle(.plain)
             .focusable(false)
-            .help("Play two tracks of each artist in Deezer, the best match first")
+            .help("Play two tracks of each artist, the best match first")
         }
         .padding(.horizontal, 20)
         .padding(.top, 18)

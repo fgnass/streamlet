@@ -43,6 +43,7 @@ public struct ArtistInfo: Codable, Hashable {
 }
 
 /// The music that the user likes: the artists of the favorite songs and the favorite artists.
+/// Deezer gives its own artist ids. Other services (Spotify) give only names.
 public struct Taste: Codable, Hashable {
     public struct Artist: Codable, Hashable {
         public var name: String
@@ -59,18 +60,57 @@ public struct Taste: Codable, Hashable {
 
         /// How much the user likes the artist, to sort them
         var weight: Int { songs + (isFavorite ? 5 : 0) }
+
+        /// The same artist in two services. Users often like the same songs in both, so
+        /// the service with more songs counts.
+        func combined(with other: Artist) -> Artist {
+            Artist(name: name, songs: max(songs, other.songs), isFavorite: isFavorite || other.isFavorite)
+        }
+
+        /// More songs of the same artist in one service
+        func adding(_ other: Artist) -> Artist {
+            Artist(name: name, songs: songs + other.songs, isFavorite: isFavorite || other.isFavorite)
+        }
     }
 
     /// By Deezer artist id
     public var artists: [Int: Artist]
+    /// The artists of services without Deezer ids, by `Normalizer.key` of the name
+    public var named: [String: Artist]?
+    /// The services that the taste comes from (`ServiceID.rawValue`)
+    public var services: Set<String>?
     public var loadedAt: Date
 
-    public init(artists: [Int: Artist], loadedAt: Date) {
+    public init(artists: [Int: Artist] = [:], named: [String: Artist] = [:], loadedAt: Date) {
         self.artists = artists
+        self.named = named
         self.loadedAt = loadedAt
     }
 
-    /// The same artists by `Normalizer.key` of the name, for names that Deezer does not know
+    /// A taste from a service that gives names: each artist once, with all its songs.
+    public init(names artists: [Artist], loadedAt: Date) {
+        var named: [String: Artist] = [:]
+        for artist in artists {
+            let key = Normalizer.key(artist.name)
+            guard !key.isEmpty else { continue }
+            named[key] = named[key].map { $0.adding(artist) } ?? artist
+        }
+        self.init(named: named, loadedAt: loadedAt)
+    }
+
+    /// The tastes of two services together. The older date counts.
+    public func merged(with other: Taste) -> Taste {
+        var artists = self.artists
+        for (id, artist) in other.artists { artists[id] = artists[id].map { $0.combined(with: artist) } ?? artist }
+        var named = self.named ?? [:]
+        for (key, artist) in other.named ?? [:] { named[key] = named[key].map { $0.combined(with: artist) } ?? artist }
+        var result = Taste(artists: artists, named: named, loadedAt: min(loadedAt, other.loadedAt))
+        result.services = (services ?? []).union(other.services ?? [])
+        return result
+    }
+
+    /// All artists by `Normalizer.key` of the name. An artist in Deezer and in another
+    /// service counts with the songs of the service with more.
     public var byKey: [String: Artist] {
         var result: [String: Artist] = [:]
         for artist in artists.values {
@@ -78,7 +118,16 @@ public struct Taste: Codable, Hashable {
             if let old = result[key], old.weight >= artist.weight { continue }
             result[key] = artist
         }
+        for (key, artist) in named ?? [:] {
+            result[key] = result[key].map { $0.combined(with: artist) } ?? artist
+        }
         return result
+    }
+
+    /// The artist with this Deezer id or this name, with the songs of all services
+    func artist(id: Int?, name: String, byKey: [String: Artist]) -> Artist? {
+        if let id, let artist = artists[id] { return byKey[Normalizer.key(artist.name)] ?? artist }
+        return byKey[Normalizer.key(name)]
     }
 }
 
@@ -216,20 +265,22 @@ public enum ConcertMatcher {
         // An artist of the concert that the user likes: by id, else by name.
         var best: Taste.Artist?
         for (name, info) in artists {
-            let liked = info?.artist.flatMap { taste.artists[$0.id] } ?? byKey[Normalizer.key(name)]
+            let liked = taste.artist(id: info?.artist?.id, name: info?.artist?.name ?? name, byKey: byKey)
+                ?? byKey[Normalizer.key(name)]
             if let liked, liked.weight > (best?.weight ?? -1) { best = liked }
         }
         if let best { return .favorite(artist: best.name, songs: best.songs, isFavorite: best.isFavorite) }
 
         // Related artists that the user likes. Each counts with how much the user likes it
         // (at most 10) and with its place in the list of Deezer: the first are the closest.
-        var liked: [Int: (artist: Taste.Artist, score: Double)] = [:]
+        var liked: [String: (artist: Taste.Artist, score: Double)] = [:]
         for (_, info) in artists {
             for (rank, related) in (info?.related ?? []).enumerated() {
-                guard let artist = taste.artists[related.id] else { continue }
+                guard let artist = taste.artist(id: related.id, name: related.name, byKey: byKey) else { continue }
                 let closeness = rank < 10 ? 1.0 : rank < 25 ? 0.6 : 0.3
                 let score = Double(min(artist.weight, 10)) * closeness
-                if score > liked[related.id]?.score ?? -1 { liked[related.id] = (artist, score) }
+                let key = Normalizer.key(artist.name)
+                if score > liked[key]?.score ?? -1 { liked[key] = (artist, score) }
             }
         }
         let sorted = liked.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.artist.name < $1.artist.name }

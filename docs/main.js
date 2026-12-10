@@ -480,4 +480,12 @@
     });
   };
   impButtons[0].addEventListener("click", () => impSend("In the queue"));
+
+  // Concerts: All shows every concert by date, For You the matches, the best first.
+  const con = document.getElementById("con");
+  const conButtons = [...con.querySelectorAll(".con-seg button")];
+  conButtons.forEach((button) => button.addEventListener("click", () => {
+    con.dataset.view = button.dataset.view;
+    conButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+  }));
 })();
